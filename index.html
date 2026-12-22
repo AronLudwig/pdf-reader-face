@@ -37,6 +37,11 @@ input[type=range]{accent-color:var(--green);padding:0}
 .pill.live i{background:var(--green);box-shadow:0 0 6px var(--green)}
 .pill.wait i{background:var(--warn)}
 .pill.err i{background:var(--err)}
+button.pill{background:#171c20;cursor:pointer;font:inherit;font-size:12px;padding:5px 12px;min-height:0;transition:border-color .15s,color .15s}
+button.pill:hover{border-color:var(--muted);background:#1d2428}
+button.pill.live{border-color:var(--green);color:var(--green)}
+button.pill.wait{border-color:var(--warn);color:var(--text)}
+@media (pointer:coarse){button.pill{min-height:34px;font-size:13px}}
 
 main{height:calc(100% - 48px)}
 /* Hidden panels: no top bar, no face panel */
@@ -313,6 +318,34 @@ body.hidePanels #metro,body.readMode #metro{right:calc(20px + env(safe-area-inse
 .peAdd{width:26px;height:160px;align-self:flex-start;margin-top:0;padding:0;border-style:dashed;color:var(--muted);font-size:18px;opacity:.55}
 .peAdd:hover{opacity:1;color:var(--green);border-color:var(--green)}
 @media (max-width:640px){.peItem{width:96px}.peItem .pg{width:96px;height:128px}.peAdd{height:128px}}
+
+/* ── Slim mobile toolbar ── */
+#faceOnBtn.on{background:var(--green);color:#06201d;border-color:var(--green)}
+#faceOnBtn.busy{animation:pulse .8s infinite alternate}
+@keyframes pulse{from{opacity:1}to{opacity:.5}}
+#annotBtn.on{background:var(--green);color:#06201d;border-color:var(--green)}
+#top .lbl2{font-size:13px}
+.popover .row.split{gap:6px;flex-wrap:wrap;cursor:default}.popover .row.split:hover{background:none}.popover .row.split button{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px}
+.popover .row.on{color:var(--green)}
+@media (max-width:1000px){
+  .deskOnly,#toolbar .sep{display:none!important}
+  #libBtn2{display:none!important}
+  #toolbar.tb{justify-content:center;gap:6px;overflow:visible}
+  #toolbar .title{flex:1;max-width:none;min-width:0}
+  #setBadge{flex:none}
+  body:not(.showTools) #toolbar2{display:none}
+  #toolbar2.tb{justify-content:center}
+}
+@media (max-width:640px){
+  .wideOnly{display:none!important}
+  #toolbar .title{display:none}
+  #swatches{display:none}
+  #toolSize{width:70px}
+  #top .lbl2{display:none}
+  #toolbar.tb{gap:5px;padding:6px}
+  #toolbar.tb button{min-width:40px;padding:6px 8px}
+  #pageNum{width:50px}
+}
 </style>
 </head>
 <body>
@@ -320,7 +353,8 @@ body.hidePanels #metro,body.readMode #metro{right:calc(20px + env(safe-area-inse
   <h1>FACE <span>READER</span></h1>
   <button id="toLibrary" class="ghost hidden">← Library</button>
   <div class="spacer"></div>
-  <span id="facePill" class="pill"><i></i><span>Face control off</span></span>
+  <button id="metroBtn" class="ghost" title="Metronome (M starts/stops)">♩ <span class="lbl2">Metronome</span></button>
+  <button id="facePill" class="pill" title="Tap to turn face control on or off"><i></i><span>Face control off</span></button>
 </header>
 
 <main>
@@ -363,30 +397,31 @@ body.hidePanels #metro,body.readMode #metro{right:calc(20px + env(safe-area-inse
     <div id="viewerWrap">
       <div id="toolbar" class="tb">
         <button id="libBtn2" class="ghost" title="Back to library">←</button>
-        <button id="notesToggle" class="mobileOnly" title="Notes">☰</button>
+        <button id="notesToggle" class="mobileOnly wideOnly" title="Notes">☰</button>
         <span class="title" id="docTitle"></span>
         <span id="setBadge" class="hidden" title="Playing a setlist"></span>
         <div class="sep"></div>
         <button id="prev" title="Previous page (←)">‹</button>
         <input id="pageNum" type="text" inputmode="numeric"><span class="muted" id="pageCount"></span>
         <button id="next" title="Next page (→)">›</button>
-        <button id="metroBtn" title="Metronome (M starts/stops)">♩<span class="lbl"> Metro</span></button>
         <div class="sep"></div>
-        <button id="zoomOut" title="Zoom out">−</button>
-        <span id="zoomLbl" class="small muted" style="min-width:40px;text-align:center"></span>
-        <button id="zoomIn" title="Zoom in">+</button>
-        <button id="fitW" title="Fit width">↔<span class="lbl"> Width</span></button>
-        <button id="fitP" title="Fit page">↕<span class="lbl"> Page</span></button>
+        <button class="deskOnly" id="zoomOut" title="Zoom out">−</button>
+        <span id="zoomLbl" class="small muted deskOnly" style="min-width:40px;text-align:center"></span>
+        <button class="deskOnly" id="zoomIn" title="Zoom in">+</button>
+        <button class="deskOnly" id="fitW" title="Fit width">↔<span class="lbl"> Width</span></button>
+        <button class="deskOnly" id="fitP" title="Fit page">↕<span class="lbl"> Page</span></button>
         <div class="sep"></div>
-        <div class="seg" id="layoutSeg"><button data-l="single" title="One page">▯<span class="lbl"> 1</span></button><button data-l="double" title="Two pages side by side">▯▯<span class="lbl"> 2</span></button></div>
-        <label class="chk small" id="coverWrap" title="Show page 1 on its own, like a book cover"><input type="checkbox" id="coverAlone"> Cover</label>
+        <div class="seg deskOnly" id="layoutSeg"><button data-l="single" title="One page">▯<span class="lbl"> 1</span></button><button data-l="double" title="Two pages side by side">▯▯<span class="lbl"> 2</span></button></div>
+        <label class="chk small deskOnly" id="coverWrap" title="Show page 1 on its own, like a book cover"><input type="checkbox" id="coverAlone"> Cover</label>
         <div class="sep"></div>
-        <button id="editPagesBtn" title="Delete pages or add blank pages, saved as a new PDF">▤<span class="lbl"> Edit pages</span></button>
-        <button id="exportPdf" title="Save a copy of the PDF with your notes and drawings">⤓<span class="lbl"> Annotated PDF</span></button>
+        <button class="deskOnly" id="editPagesBtn" title="Delete pages or add blank pages, saved as a new PDF">▤<span class="lbl"> Edit pages</span></button>
+        <button class="deskOnly" id="exportPdf" title="Save a copy of the PDF with your notes and drawings">⤓<span class="lbl"> Annotated PDF</span></button>
         <div class="sep"></div>
-        <button id="hidePanelsBtn" title="Hide the top bar and the face panel (B)">◨<span class="lbl"> Hide panels</span></button>
-        <button id="readBtn" title="Read mode: only the PDF (F)">⛶<span class="lbl"> Read</span></button>
-        <button id="faceToggle" class="mobileOnly" title="Face control">☺<span class="lbl"> Face</span></button>
+        <button class="deskOnly" id="hidePanelsBtn" title="Hide the top bar and the face panel (B)">◨<span class="lbl"> Hide panels</span></button>
+        <button id="annotBtn" class="mobileOnly" title="Notes and drawing tools">✎</button>
+        <button id="faceOnBtn" title="Face control on/off: starts or stops the camera">☺<span class="lbl"> Face</span></button>
+        <button id="readBtn" class="wideOnly" title="Read mode: only the PDF (F)">⛶<span class="lbl"> Read</span></button>
+        <button id="moreBtn" class="mobileOnly" title="More">⋯</button>
       </div>
       <div id="toolbar2" class="tb">
         <div class="seg" id="tools">
@@ -494,7 +529,7 @@ body.hidePanels #metro,body.readMode #metro{right:calc(20px + env(safe-area-inse
 </div>
 <video id="video" muted playsinline autoplay></video>
 <button id="exitRead" title="Exit read mode (Esc or F)">✕ Exit read mode</button>
-<span id="readDot" class="pill"><i></i><span>Face control off</span></span>
+<button id="readDot" class="pill" title="Tap to turn face control on or off"><i></i><span>Face control off</span></button>
 
 <script type="module">
 // ─────────────────────────────────────────────────────────────────────────────
@@ -941,8 +976,42 @@ function openDrawer(id) {
   $('scrim').classList.toggle('show', !!document.querySelector('#notesPanel.open,#facePanel.open'));
 }
 $('notesToggle').onclick = () => openDrawer('notesPanel');
-$('faceToggle').onclick = () => openDrawer('facePanel');
-$('facePill').onclick = () => { if (cur && innerWidth <= 1000) openDrawer('facePanel'); };
+$('faceOnBtn').onclick = () => running ? stopCamera() : startCamera();
+$('annotBtn').onclick = () => { const on = !document.body.classList.contains('showTools'); document.body.classList.toggle('showTools', on); $('annotBtn').classList.toggle('on', on); if (!on) setTool('none'); if (cur && S.zoomMode !== 'custom') renderPage(); };
+$('moreBtn').onclick = e => {
+  e.stopPropagation(); closePopover();
+  const p = document.createElement('div'); p.className = 'popover';
+  const dbl = S.layout === 'double', small = innerWidth <= 640;
+  p.innerHTML = `
+    <div class="row split"><button data-c="zoomOut">−</button><span class="muted small" style="min-width:44px;text-align:center;align-self:center">${$('zoomLbl').textContent}</span><button data-c="zoomIn">+</button></div><div class="row split"><button data-c="fitW">↔ Fit width</button><button data-c="fitP">↕ Fit page</button></div>
+    <div class="row split"><button data-l="single" class="${dbl ? '' : 'on'}">▯ One page</button><button data-l="double" class="${dbl ? 'on' : ''}">▯▯ Two pages</button></div>
+    ${dbl ? `<label class="row"><input type="checkbox" data-a="cover" ${S.coverAlone ? 'checked' : ''}> Cover page alone</label>` : ''}
+    <hr>
+    ${small ? '<div class="row" data-c="readBtn">⛶ Read mode</div><div class="row" data-a="notes">☰ Notes list</div>' : ''}
+    <div class="row" data-a="face">☺ Face control settings…</div>
+    <div class="row" data-c="metroBtn">♩ Metronome</div>
+    <hr>
+    <div class="row" data-c="editPagesBtn">▤ Edit pages…</div>
+    <div class="row" data-c="exportPdf">⤓ Annotated PDF</div>
+    <div class="row" data-c="hidePanelsBtn">◨ ${S.hidePanels ? 'Show' : 'Hide'} top bar</div>
+    <hr><div class="row" data-a="lib">← Library</div>`;
+  document.body.appendChild(p);
+  const r = e.currentTarget.getBoundingClientRect();
+  const pw = Math.min(320, innerWidth - 16); p.style.width = pw + 'px'; p.style.minWidth = '0'; p.style.maxHeight = (innerHeight - r.bottom - 16) + 'px'; p.style.overflow = 'auto';
+  p.style.left = Math.max(8, Math.min(r.right - pw, innerWidth - pw - 8)) + 'px'; p.style.top = (r.bottom + 4) + 'px';
+  p.onclick = ev => {
+    ev.stopPropagation();
+    const c = ev.target.closest('[data-c]')?.dataset.c, l = ev.target.closest('[data-l]')?.dataset.l, a = ev.target.closest('[data-a]')?.dataset.a;
+    if (c) { const keep = ['zoomIn', 'zoomOut'].includes(c); $(c).click(); if (keep) setTimeout(() => { const z = p.querySelector('.split .muted'); if (z) z.textContent = $('zoomLbl').textContent; }, 300); else closePopover(); }
+    if (l) { setLayout(l); closePopover(); }
+    if (a === 'cover') { $('coverAlone').checked = ev.target.checked; $('coverAlone').dispatchEvent(new Event('change')); }
+    if (a === 'face') { closePopover(); openDrawer('facePanel'); }
+    if (a === 'notes') { closePopover(); openDrawer('notesPanel'); }
+    if (a === 'lib') { closePopover(); closeReader(); }
+  };
+  setTimeout(() => document.addEventListener('click', closePopover, { once: true }), 0);
+};
+$('facePill').onclick = $('readDot').onclick = e => { e.stopPropagation(); running ? stopCamera() : startCamera(); };
 $('scrim').onclick = () => openDrawer(null);
 document.querySelectorAll('.closeDrawer').forEach(b => b.onclick = () => openDrawer(null));
 $('noteList').addEventListener('click', () => { if (innerWidth <= 1000) openDrawer(null); });
@@ -1423,7 +1492,8 @@ const trig = { next: { armed: true, since: null }, prev: { armed: true, since: n
 let lastTurn = 0;
 const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
 
-function setPill(state, text) { for (const p of [$('facePill'), $('readDot')]) { p.className = 'pill ' + state; p.querySelector('span').textContent = text; } }
+function setPill(state, text) {
+  const fb = $('faceOnBtn'); fb.classList.toggle('on', running && state !== 'err'); fb.classList.toggle('busy', !running && state === 'wait'); fb.title = running ? 'Face control on: tap to turn off' : 'Face control off: tap to turn on'; for (const p of [$('facePill'), $('readDot')]) { p.className = 'pill ' + state; p.querySelector('span').textContent = text; } }
 async function startCamera() {
   $('camBtn').disabled = true; $('camMsg').innerHTML = 'Loading face model…'; setPill('wait', 'Loading…');
   try {
