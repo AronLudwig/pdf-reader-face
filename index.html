@@ -1,0 +1,1560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Face Reader</title>
+<meta name="theme-color" content="#111518">
+<meta name="description" content="PDF reader with face-controlled page turning, notes, drawing and collections.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Face Reader">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#111518;--panel:#171c20;--line:#242c31;--line2:#33404a;--text:#e8edef;--muted:#89939c;--green:#2dd4bf;--cyan:#7cb8ff;--warn:#ffb347;--err:#ff8a6a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+button,select,input,textarea{font:inherit;color:var(--text);background:#222a30;border:1px solid var(--line2);border-radius:5px;padding:4px 9px}
+button{cursor:pointer;white-space:nowrap}button:hover{background:#2c363e}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--green);color:#0c1012;border-color:var(--green)}
+button.primary{background:var(--green);color:#0c1012;border-color:var(--green);font-weight:600}
+button.ghost{background:none;border-color:transparent}button.ghost:hover{background:#222a30}
+button.danger:hover{background:#4a2420;border-color:var(--err)}
+input[type=range]{accent-color:var(--green);padding:0}
+.muted{color:var(--muted)}.small{font-size:11px}
+.hidden{display:none!important}
+
+#top{height:48px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--line)}
+#top h1{font-size:14px;letter-spacing:.08em;margin:0;font-weight:700}
+#top h1 span{color:var(--green)}
+#top .spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;border:1px solid var(--line2);font-size:11px;color:var(--muted)}
+.pill i{width:7px;height:7px;border-radius:50%;background:#4b565e}
+.pill.live i{background:var(--green);box-shadow:0 0 6px var(--green)}
+.pill.wait i{background:var(--warn)}
+.pill.err i{background:var(--err)}
+
+main{height:calc(100% - 48px)}
+/* Hidden panels: no top bar, no face panel */
+body.hidePanels.inReader #top{display:none}
+body.hidePanels.inReader main{height:100%}
+@media (min-width:1001px){body.hidePanels #reader{grid-template-columns:230px 1fr}body.hidePanels #facePanel{display:none}}
+#libBtn2{display:none}body.hidePanels #libBtn2{display:inline-block}
+/* Read mode: only the PDF */
+body.readMode #top,body.readMode #notesPanel,body.readMode #facePanel,body.readMode #toolbar,body.readMode #toolbar2{display:none}
+body.readMode main{height:100%}
+body.readMode #reader{grid-template-columns:1fr}
+body.readMode #viewer{padding:8px;background:#000;align-items:center}
+body.readMode .pageBox{box-shadow:none}
+#exitRead{position:fixed;top:12px;right:12px;z-index:60;display:none;opacity:0;transition:opacity .3s;background:#000a;border-color:#fff3}
+body.readMode #exitRead{display:block}
+body.readMode.showUi #exitRead{opacity:1}
+body.readMode:not(.showUi) #viewer{cursor:none}
+#readDot{position:fixed;left:12px;bottom:12px;z-index:60;display:none}
+body.readMode #readDot{display:inline-flex;opacity:.35}body.readMode.showUi #readDot{opacity:1}
+/* Library */
+#library{display:grid;grid-template-columns:240px 1fr;height:100%}
+#collections{border-right:1px solid var(--line);padding:14px 10px;overflow:auto}
+#collections h3,.card h3{margin:0 0 8px;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.coll{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:5px;cursor:pointer;border:1px solid transparent}
+.coll:hover{background:#1d2428}
+.coll.sel{background:#12302c;border-color:#1e5a52}
+.coll .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coll .ct{color:var(--muted);font-size:11px}
+.coll .act{display:none;gap:2px}.coll:hover .act{display:flex}
+.coll .act button{padding:0 5px;font-size:11px}
+.coll.drop{border-color:var(--green)}
+#newColl{width:100%;margin-top:8px}
+#shelf{padding:16px 20px;overflow:auto}
+#shelfHead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+#shelfHead h2{margin:0;font-size:18px;font-weight:600}
+#shelfHead .spacer{flex:1}
+#search{width:200px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+.doc{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;position:relative;transition:border-color .12s,transform .12s}
+.doc:hover{border-color:#3d4a53;transform:translateY(-2px)}
+.doc .th{height:210px;background:#0d1012 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#3d4a53;font-size:28px;font-weight:700}
+.doc .meta{padding:8px 10px}
+.doc .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc .sub{font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.doc .prog{height:3px;background:#2a3238}.doc .prog i{display:block;height:100%;background:var(--green)}
+.doc .menu{position:absolute;top:6px;right:6px;padding:2px 8px;opacity:0;background:#111518d0}
+.doc:hover .menu{opacity:1}
+.tags{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.tag{font-size:10px;padding:0 6px;border-radius:99px;background:#1f2b33;color:var(--cyan)}
+#drop{border:2px dashed var(--line2);border-radius:10px;padding:40px;text-align:center;color:var(--muted)}
+#drop.over,body.dragging #drop{border-color:var(--green);color:var(--text)}
+.popover{position:fixed;z-index:50;background:#1b2226;border:1px solid var(--line2);border-radius:7px;padding:6px;min-width:200px;box-shadow:0 10px 30px #0008}
+.popover .row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:4px;cursor:pointer}
+.popover .row:hover{background:#262f35}
+.popover hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.popover .row.danger{color:var(--err)}
+
+/* Reader */
+#reader{display:grid;grid-template-columns:230px 1fr 320px;height:100%}
+#notesPanel,#facePanel{overflow:auto;padding:12px}
+#notesPanel{border-right:1px solid var(--line)}
+#facePanel{border-left:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+#viewerWrap{display:flex;flex-direction:column;min-width:0;min-height:0}
+#reader{grid-template-rows:minmax(0,1fr)}
+#viewer{min-height:0}
+#toolbar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#toolbar .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+#toolbar .title{font-weight:600;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pageNum{width:52px;text-align:center}
+#pageCount{white-space:nowrap}
+#notesPanel .closeDrawer{margin-left:auto}
+#viewer{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:20px;position:relative;background:#0c0f11}
+#toolbar2{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:5px 0 0 5px;margin-left:0}.seg button:last-child{border-radius:0 5px 5px 0}
+label.chk{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--green)}
+#colorBox{display:inline-flex;align-items:center;gap:4px}
+#colorBox.dim{opacity:.5}
+#toolColor{width:34px;height:28px;padding:2px;cursor:pointer}
+.sw{width:20px;height:20px;padding:0;border-radius:50%;border:2px solid #0006}
+.sw:hover{transform:scale(1.15);background-color:inherit}
+#toolSize{width:90px}
+#spread{position:relative;display:flex;gap:16px;align-items:flex-start;transition:transform .22s ease,opacity .22s ease}
+#spread.out-left{transform:translateX(-30px);opacity:0}
+#spread.out-right{transform:translateX(30px);opacity:0}
+.edgeZone{position:absolute;top:0;bottom:0;width:14%;z-index:3;display:flex;align-items:center;justify-content:center;font-size:44px;color:#fff;opacity:0;transition:opacity .15s;pointer-events:none}
+.edgeZone.l{left:0;background:linear-gradient(90deg,#0004,#0000)}.edgeZone.r{right:0;background:linear-gradient(270deg,#0004,#0000)}
+#spread.hover-l .edgeZone.l,#spread.hover-r .edgeZone.r{opacity:1}
+#spread.hover-l,#spread.hover-r{cursor:pointer}
+.pageBox{position:relative;box-shadow:0 6px 30px #000a;background:#fff;flex:none}
+.pageBox canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+.noteLayer{position:absolute;inset:0;pointer-events:none}
+.noteLayer .note{pointer-events:auto}
+body[data-tool=note] .pageBox{cursor:copy}
+body[data-tool=pen] .pageBox,body[data-tool=hl] .pageBox{cursor:crosshair;touch-action:none}
+body[data-tool=eraser] .pageBox{cursor:cell;touch-action:none}
+.note{position:absolute;width:190px;background:#fff6a8;color:#222;border-radius:4px;box-shadow:0 3px 12px #0005;font-size:12px;transform-origin:top left;z-index:2}
+.note .bar input[type=color]{width:18px;height:16px;padding:0;border:1px solid #0003;border-radius:3px;background:none;cursor:pointer}
+.note .bar{display:flex;align-items:center;gap:4px;padding:3px 4px 3px 7px;cursor:move;background:#0000000f;border-radius:4px 4px 0 0;user-select:none}
+.note .bar span{flex:1;font-size:10px;opacity:.65}
+.note .bar button{background:none;border:0;color:inherit;padding:0 4px;font-size:12px}
+.note .bar button:hover{background:#0001}
+.note textarea{width:100%;border:0;background:transparent;color:inherit;resize:vertical;min-height:60px;padding:6px 8px;outline:none;border-radius:0 0 4px 4px}
+.note.min{width:26px;height:26px;border-radius:50% 50% 50% 0;cursor:pointer}
+.note.min .bar,.note.min textarea{display:none}
+.note.min::after{content:"✎";display:flex;align-items:center;justify-content:center;height:100%;font-size:13px}
+.note.flash{outline:3px solid var(--cyan)}
+.nitem{background:var(--panel);border:1px solid var(--line);border-left:3px solid #fff6a8;border-radius:5px;padding:6px 8px;margin-bottom:6px;cursor:pointer;font-size:12px}
+.nitem:hover{border-color:#3d4a53}
+.nitem .pg{font-size:10px;color:var(--muted)}
+.nitem .tx{white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#turnFlash{position:absolute;top:50%;transform:translateY(-50%);font-size:60px;color:var(--green);opacity:0;pointer-events:none;transition:opacity .4s;text-shadow:0 0 20px #000}
+#turnFlash.show{opacity:.9;transition:none}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:10px}
+#cam{position:relative;aspect-ratio:4/3;background:#0d1012;border-radius:6px;overflow:hidden}
+#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--muted);font-size:12px}
+#calibMsg{position:absolute;left:0;right:0;bottom:0;padding:6px;background:#000b;text-align:center;font-size:12px}
+.line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bind{display:grid;gap:6px}
+.bind+.bind{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.bind .head{display:flex;align-items:center;gap:8px}
+.bind .head b{min-width:76px}
+.bind select{flex:1}
+.meter{position:relative;height:22px;background:#0f1316;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:#16564f;width:0}
+.meter.hot i{background:var(--green)}
+.meter .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--warn);pointer-events:none}
+.meter input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.bind .vals{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.bind .vals b{color:var(--warn);font-weight:600}
+.sig{display:grid;grid-template-columns:96px 1fr 34px;gap:6px;align-items:center;font-size:11px;margin:3px 0}
+.sig .b{height:5px;background:#0f1316;border-radius:3px;overflow:hidden}.sig .b i{display:block;height:100%;width:0;background:var(--cyan)}
+.sig.used{color:var(--green)}.sig.used .b i{background:var(--green)}
+.adv{display:grid;grid-template-columns:auto 1fr 52px;gap:6px 8px;align-items:center;font-size:12px}
+.adv input[type=range]{width:100%}
+details summary{cursor:pointer;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+details[open] summary{margin-bottom:8px}
+.hint{color:var(--muted);font-size:11px;line-height:1.5}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2a30;border:1px solid var(--line2);padding:8px 16px;border-radius:6px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
+#toast.show{opacity:1}
+
+/* ── Mobile / touch ───────────────────────────────────────────── */
+html,body{height:100%;overscroll-behavior:none}
+body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+body.readMode{padding:0}
+#video{position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1}
+#viewer{touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+#exitRead{top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+#readDot{bottom:calc(12px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left))}
+.mobileOnly{display:none!important}
+#scrim{display:none}
+.tb{scrollbar-width:none}.tb::-webkit-scrollbar{display:none}
+@media (hover:none){
+  .doc .menu{opacity:1}
+  .coll.sel .act{display:flex}
+  .edgeZone{display:none}
+}
+@media (pointer:coarse){
+  button,select,input[type=text],input[type=search]{min-height:38px;padding:6px 11px;font-size:15px}
+  .seg button{min-width:40px}
+  textarea,input[type=text],input[type=search]{font-size:16px!important}
+  .sw{width:28px;height:28px;min-height:0;padding:0}
+  #toolColor{width:40px;height:38px}
+  .note .bar button{min-height:28px;min-width:28px}
+  .meter{height:34px}
+  input[type=range]{height:28px}
+  .coll .act button{min-height:30px}
+}
+@media (max-width:1000px){
+  #top{padding:0 10px}
+  #top h1{font-size:13px}
+  .mobileOnly{display:inline-flex!important}
+  #toolbar.tb,#toolbar2.tb{flex-wrap:nowrap;overflow-x:auto}
+  #toolbar .title{max-width:28vw}
+  #reader{grid-template-columns:1fr!important}
+  #notesPanel,#facePanel{position:fixed;top:0;bottom:0;z-index:40;width:min(360px,90vw);background:var(--bg);transition:transform .25s ease;
+    padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom));display:flex!important;flex-direction:column}
+  #notesPanel{left:0;transform:translateX(-105%);padding-left:calc(12px + env(safe-area-inset-left))}
+  #facePanel{right:0;transform:translateX(105%);padding-right:calc(12px + env(safe-area-inset-right))}
+  #notesPanel.open,#facePanel.open{transform:none;box-shadow:0 0 40px #000c}
+  #notesPanel>.line{display:flex}
+  #scrim.show{display:block;position:fixed;inset:0;background:#0008;z-index:39}
+  body.readMode #notesPanel,body.readMode #facePanel{display:none!important}
+  #library{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  #collections{border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none}
+  #collections h3,#collections .hint{display:none}
+  #collList{display:flex;gap:6px}
+  .coll{white-space:nowrap;border-color:var(--line2);border-radius:99px;padding:4px 12px}
+  #newColl,#newSet{width:auto;margin:0;flex:none}
+  #setList{display:flex;gap:6px;margin:0}
+  #shelf{padding:12px}
+  #shelfHead{flex-wrap:wrap}
+  #shelfHead h2{font-size:16px;width:100%}
+  #shelfHead .spacer{display:none}
+  #search{flex:1;width:auto;min-width:0}
+}
+@media (max-width:640px){
+  .tb .lbl,#zoomLbl,#toolbar .sep,#toolbar2 .sep{display:none}
+  #toolbar .title{display:none}
+  #pageNum{width:56px}
+  #grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+  .doc .th{height:170px}
+  #top h1{display:none}
+}
+
+/* ── Metronome ── */
+#metro{position:fixed;right:calc(340px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));z-index:55;width:280px;background:#171c20f2;border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 40px #000a;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:none}
+body:not(.inReader) #metro{right:calc(20px + env(safe-area-inset-right))}
+body.hidePanels #metro,body.readMode #metro{right:calc(20px + env(safe-area-inset-right))}
+@media (max-width:1000px){#metro{right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom))}}
+.mhead{display:flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;border-bottom:1px solid var(--line);cursor:move;user-select:none;-webkit-user-select:none}
+.mhead .spacer{flex:1}.mhead button{padding:2px 8px}
+.mbody{padding:10px 12px 12px;display:grid;gap:10px;touch-action:auto}
+#mDots{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}
+#mDots i{width:16px;height:16px;border-radius:50%;background:#2a3238;transition:background .06s,transform .06s}
+#mDots i.acc{box-shadow:inset 0 0 0 2px #ffffff40}
+#mDots i.on{background:var(--green);transform:scale(1.25)}
+#mDots i.on.acc{background:var(--warn)}
+.mtempo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mtempo>button{width:44px;height:44px;font-size:20px;border-radius:50%;padding:0}
+.mbpm{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.mbpm input{width:96px;text-align:center;font-size:34px;font-weight:700;background:none;border:0;padding:0;-moz-appearance:textfield}
+.mbpm input::-webkit-inner-spin-button{display:none}
+.mbpm span{font-size:10px;letter-spacing:.12em;color:var(--muted)}.mbpm small{font-size:11px;color:var(--muted);font-style:italic}
+#mSlider{width:100%}
+.mrow{display:grid;grid-template-columns:2fr 1fr;gap:8px}.mrow button{padding:8px}
+#mTap:active{background:var(--green);color:#06201d}
+.mgrid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:12px}
+.mgrid>label:nth-child(odd){color:var(--muted)}
+.mgrid select,.mgrid input[type=range]{width:100%}
+.mmini{display:none;align-items:center;gap:8px;padding:4px 8px}
+#metro.compact{width:auto}#metro.compact .mbody,#metro.compact .mhead{display:none}#metro.compact .mmini{display:flex}
+#mMiniBpm{font-weight:700;min-width:60px;cursor:move}
+#mMiniDot{width:14px;height:14px;border-radius:50%;background:#2a3238}#mMiniDot.on{background:var(--green)}#mMiniDot.on.acc{background:var(--warn)}
+#metroBtn.on{background:var(--green);color:#06201d;border-color:var(--green)}
+#beatFlash{position:fixed;inset:0;pointer-events:none;z-index:58;box-shadow:inset 0 0 0 0 var(--green);transition:box-shadow .12s ease-out}
+#beatFlash.on{box-shadow:inset 0 0 0 10px var(--green);transition:none}
+#beatFlash.on.acc{box-shadow:inset 0 0 0 14px var(--warn)}
+
+/* ── Setlists ── */
+#setList{margin-top:4px}
+#newSet{width:100%;margin-top:8px}
+.coll.set .nm::before{content:""}
+#setView .shead{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.srow{display:grid;grid-template-columns:34px 26px 44px 1fr auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.srow:hover{border-color:#3d4a53}
+.srow.dragging{opacity:.85;border-color:var(--green);box-shadow:0 8px 24px #0008;position:relative;z-index:2}
+.srow .hdl{cursor:grab;touch-action:none;font-size:18px;color:var(--muted);text-align:center;padding:8px 0}
+.srow .ix{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.srow .tn{width:44px;height:58px;border-radius:3px;background:#0d1012 center/cover no-repeat}
+.srow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .sub{font-size:11px;color:var(--muted)}
+.srow .bt{display:flex;gap:4px}.srow .bt button{padding:2px 9px}
+#setBadge{font-size:11px;padding:2px 8px;border-radius:99px;background:#12302c;color:var(--green);white-space:nowrap}
+.popover .row .muted{margin-left:auto}
+/* ── Page editor ── */
+#pageEditor{position:fixed;inset:0;z-index:70;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.pehead,.pefoot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pefoot{border-bottom:0;border-top:1px solid var(--line)}
+.pehead .spacer,.pefoot .spacer{flex:1}
+#peName{min-width:200px;flex:1;max-width:420px}
+#peGrid{flex:1;overflow:auto;padding:18px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;align-content:flex-start}
+.peItem{position:relative;width:120px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.peItem .pg{width:120px;height:160px;background:#fff;border-radius:3px;box-shadow:0 3px 10px #0008;display:flex;align-items:center;justify-content:center;color:#888;font-size:12px;overflow:hidden}
+.peItem canvas{max-width:100%;max-height:100%}
+.peItem .lb{font-size:11px;color:var(--muted)}
+.peItem .x{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;padding:0;background:#2a1715;border-color:var(--err);color:var(--err)}
+.peItem.del .pg{opacity:.25}
+.peItem.del .lb{color:var(--err)}
+.peItem.del .x{background:#12302c;border-color:var(--green);color:var(--green)}
+.peItem.blank .pg{outline:2px dashed var(--green);outline-offset:-2px}
+.peAdd{width:26px;height:160px;align-self:flex-start;margin-top:0;padding:0;border-style:dashed;color:var(--muted);font-size:18px;opacity:.55}
+.peAdd:hover{opacity:1;color:var(--green);border-color:var(--green)}
+@media (max-width:640px){.peItem{width:96px}.peItem .pg{width:96px;height:128px}.peAdd{height:128px}}
+</style>
+</head>
+<body>
+<header id="top">
+  <h1>FACE <span>READER</span></h1>
+  <button id="toLibrary" class="ghost hidden">← Library</button>
+  <div class="spacer"></div>
+  <span id="facePill" class="pill"><i></i><span>Face control off</span></span>
+</header>
+
+<main>
+  <!-- LIBRARY -->
+  <section id="library">
+    <aside id="collections">
+      <h3>Library</h3>
+      <div id="collList"></div>
+      <button id="newColl">+ New collection</button>
+      <h3 style="margin-top:18px">Setlists</h3>
+      <div id="setList"></div>
+      <button id="newSet">+ New setlist</button>
+      <p class="hint" style="margin-top:14px">Drag a PDF card onto a collection, or use its ⋯ menu. A PDF can be in several collections.</p>
+    </aside>
+    <div id="shelf">
+      <div id="shelfHead">
+        <h2 id="shelfTitle">All PDFs</h2>
+        <div class="spacer"></div>
+        <input id="search" type="search" placeholder="Search…">
+        <button class="primary" id="addPdf">+ Add PDFs</button>
+        <input id="fileIn" type="file" accept="application/pdf,.pdf" multiple hidden>
+      </div>
+      <div id="grid"></div>
+      <div id="setView" class="hidden"></div>
+      <div id="drop" class="hidden">Drop PDF files here or tap <b>Add PDFs</b>.<br><span class="small">Files stay in this browser (IndexedDB). Nothing is uploaded.</span></div>
+    </div>
+  </section>
+
+  <!-- READER -->
+  <section id="reader" class="hidden">
+    <aside id="notesPanel">
+      <div class="line" style="justify-content:space-between;margin-bottom:8px">
+        <h3 style="margin:0;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)">Notes</h3><button class="ghost mobileOnly closeDrawer" title="Close">✕</button>
+        <span id="noteCount" class="muted small"></span>
+      </div>
+      <div id="noteList"></div>
+      <p class="hint" id="noteHint">Pick <b>✎ Note</b> (or <b>N</b>) and tap on the page to place a note. <b>✒ Pen</b> (<b>D</b>) and <b>▬ Highlighter</b> (<b>H</b>) draw with mouse, touch or stylus. Ctrl/⌘+Z undoes a stroke.</p>
+    </aside>
+
+    <div id="viewerWrap">
+      <div id="toolbar" class="tb">
+        <button id="libBtn2" class="ghost" title="Back to library">←</button>
+        <button id="notesToggle" class="mobileOnly" title="Notes">☰</button>
+        <span class="title" id="docTitle"></span>
+        <span id="setBadge" class="hidden" title="Playing a setlist"></span>
+        <div class="sep"></div>
+        <button id="prev" title="Previous page (←)">‹</button>
+        <input id="pageNum" type="text" inputmode="numeric"><span class="muted" id="pageCount"></span>
+        <button id="next" title="Next page (→)">›</button>
+        <button id="metroBtn" title="Metronome (M starts/stops)">♩<span class="lbl"> Metro</span></button>
+        <div class="sep"></div>
+        <button id="zoomOut" title="Zoom out">−</button>
+        <span id="zoomLbl" class="small muted" style="min-width:40px;text-align:center"></span>
+        <button id="zoomIn" title="Zoom in">+</button>
+        <button id="fitW" title="Fit width">↔<span class="lbl"> Width</span></button>
+        <button id="fitP" title="Fit page">↕<span class="lbl"> Page</span></button>
+        <div class="sep"></div>
+        <div class="seg" id="layoutSeg"><button data-l="single" title="One page">▯<span class="lbl"> 1</span></button><button data-l="double" title="Two pages side by side">▯▯<span class="lbl"> 2</span></button></div>
+        <label class="chk small" id="coverWrap" title="Show page 1 on its own, like a book cover"><input type="checkbox" id="coverAlone"> Cover</label>
+        <div class="sep"></div>
+        <button id="editPagesBtn" title="Delete pages or add blank pages, saved as a new PDF">▤<span class="lbl"> Edit pages</span></button>
+        <button id="exportPdf" title="Save a copy of the PDF with your notes and drawings">⤓<span class="lbl"> Annotated PDF</span></button>
+        <div class="sep"></div>
+        <button id="hidePanelsBtn" title="Hide the top bar and the face panel (B)">◨<span class="lbl"> Hide panels</span></button>
+        <button id="readBtn" title="Read mode: only the PDF (F)">⛶<span class="lbl"> Read</span></button>
+        <button id="faceToggle" class="mobileOnly" title="Face control">☺<span class="lbl"> Face</span></button>
+      </div>
+      <div id="toolbar2" class="tb">
+        <div class="seg" id="tools">
+          <button data-t="note" title="Sticky note (N), then tap on the page">✎<span class="lbl"> Note</span></button>
+          <button data-t="pen" title="Pen (D): draw with finger, mouse or Apple Pencil">✒<span class="lbl"> Pen</span></button>
+          <button data-t="hl" title="Highlighter (H)">▬<span class="lbl"> Highlight</span></button>
+          <button data-t="eraser" title="Eraser (E): wipe over a stroke">⌫<span class="lbl"> Eraser</span></button>
+        </div>
+        <span id="colorBox"><input type="color" id="toolColor" title="Pick any colour"><span id="swatches"></span></span>
+        <input type="range" id="toolSize" min="1" max="30" step="0.5" title="Size">
+        <button id="undo" title="Undo drawing (Ctrl/⌘+Z)">↶<span class="lbl"> Undo</span></button>
+      </div>
+      <div id="viewer">
+        <div id="turnFlash"></div>
+        <div id="spread"></div>
+      </div>
+    </div>
+
+    <aside id="facePanel">
+      <div class="card">
+        <h3 class="line" style="justify-content:space-between">Face control <button class="ghost mobileOnly closeDrawer" title="Close">✕</button></h3>
+        <div id="cam"><canvas id="overlay"></canvas><div id="camMsg">Camera is off.<br>Start it to turn pages with your face.</div><div id="calibMsg" class="hidden"></div></div>
+        <div class="line" style="margin-top:8px">
+          <button id="camBtn" class="primary">Start camera</button>
+          <button id="calibBtn" disabled title="Measure your relaxed face so small movements don't trigger">Calibrate</button>
+          <button id="pauseBtn" disabled title="Pause page turning (P)">Pause</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Page turn triggers</h3>
+        <div class="bind" data-act="next">
+          <div class="head"><b>Next page</b><select></select></div>
+          <div class="meter"><i></i><span class="thr"></span><input type="range" min="0.05" max="0.95" step="0.01" title="Drag to set the threshold"></div>
+          <div class="vals"><span>now <span class="cur">–</span></span><span>threshold <b class="tv"></b></span></div>
+        </div>
+        <div class="bind" data-act="prev">
+          <div class="head"><b>Previous</b><select></select></div>
+          <div class="meter"><i></i><span class="thr"></span><input type="range" min="0.05" max="0.95" step="0.01" title="Drag to set the threshold"></div>
+          <div class="vals"><span>now <span class="cur">–</span></span><span>threshold <b class="tv"></b></span></div>
+        </div>
+        <p class="hint" style="margin:10px 0 0">The page turns when the bar crosses the orange line. Drag on a bar to move its threshold. The expression has to relax before it can trigger again.</p>
+      </div>
+
+      <div class="card">
+        <details>
+          <summary>Timing</summary>
+          <div class="adv">
+            <span>Hold</span><input id="holdMs" type="range" min="0" max="1000" step="25"><span id="holdLbl" class="small muted"></span>
+            <span>Cooldown</span><input id="coolMs" type="range" min="200" max="3000" step="50"><span id="coolLbl" class="small muted"></span>
+            <span>Re-arm at</span><input id="rearm" type="range" min="0.3" max="0.95" step="0.05"><span id="rearmLbl" class="small muted"></span>
+            <span>Smoothing</span><input id="smooth" type="range" min="0" max="0.9" step="0.05"><span id="smoothLbl" class="small muted"></span>
+          </div>
+          <p class="hint" style="margin:8px 0 0"><b>Hold</b>: how long the value must stay over the threshold. <b>Cooldown</b>: minimum time between turns. <b>Re-arm at</b>: share of the threshold the value must fall below before the next trigger.</p>
+        </details>
+      </div>
+
+      <div class="card">
+        <details open>
+          <summary>All face signals</summary>
+          <div id="sigs"></div>
+        </details>
+      </div>
+    </aside>
+  </section>
+</main>
+<div id="toast"></div>
+<div id="scrim"></div>
+<div id="metro" class="hidden">
+  <div class="mhead"><b>♩ Metronome</b><span class="spacer"></span><button class="ghost" id="mCompact" title="Make small">▁</button><button class="ghost" id="mClose" title="Close (keeps playing)">✕</button></div>
+  <div class="mbody">
+    <div id="mDots"></div>
+    <div class="mtempo">
+      <button id="mMinus" title="Slower">−</button>
+      <div class="mbpm"><input id="mBpm" type="number" min="20" max="300" inputmode="numeric"><span>BPM</span><small id="mName"></small></div>
+      <button id="mPlus" title="Faster">+</button>
+    </div>
+    <input id="mSlider" type="range" min="20" max="300" step="1">
+    <div class="mrow"><button id="mPlay" class="primary">▶ Start</button><button id="mTap" title="Tap the beat a few times">Tap</button></div>
+    <div class="mgrid">
+      <label>Beats</label><select id="mBeats"></select>
+      <label>Subdivide</label><select id="mSub"><option value="1">None</option><option value="2">♪♪ Eighths</option><option value="3">Triplets</option><option value="4">Sixteenths</option></select>
+      <label>Sound</label><select id="mSound"><option value="click">Click</option><option value="wood">Woodblock</option><option value="beep">Beep</option><option value="silent">Silent (visual only)</option></select>
+      <label>Volume</label><input id="mVol" type="range" min="0" max="1" step="0.05">
+      <label>Accent</label><label class="chk"><input type="checkbox" id="mAccent"> first beat</label>
+      <label>Flash</label><label class="chk"><input type="checkbox" id="mFlash"> screen edge on beat</label>
+    </div>
+  </div>
+  <div class="mmini"><button id="mPlay2" class="ghost">▶</button><span id="mMiniBpm"></span><i id="mMiniDot"></i><button class="ghost" id="mExpand" title="Expand">▢</button></div>
+</div>
+<div id="beatFlash"></div>
+<div id="pageEditor" class="hidden">
+  <div class="pehead">
+    <b>Edit pages</b><span id="peInfo" class="muted small"></span><span class="spacer"></span>
+    <button id="peCancel">Cancel</button>
+  </div>
+  <div id="peGrid"></div>
+  <div class="pefoot">
+    <label class="small muted" for="peName">Save as</label>
+    <input id="peName" type="text">
+    <label class="chk small" id="peSetWrap"><input type="checkbox" id="peSetReplace" checked> Use the new PDF in my setlists</label>
+    <span class="spacer"></span>
+    <button id="peSave" class="primary">Save as new PDF</button>
+  </div>
+</div>
+<video id="video" muted playsinline autoplay></video>
+<button id="exitRead" title="Exit read mode (Esc or F)">✕ Exit read mode</button>
+<span id="readDot" class="pill"><i></i><span>Face control off</span></span>
+
+<script type="module">
+// ─────────────────────────────────────────────────────────────────────────────
+// Libraries (loaded from CDN)
+// ─────────────────────────────────────────────────────────────────────────────
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+const pdfjsLib = await import(PDFJS + 'pdf.min.mjs');
+pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/';
+const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+let PDFLib = null; // pdf-lib, loaded only when exporting
+async function loadPdfLib() {
+  if (PDFLib) return PDFLib;
+  await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = ok; s.onerror = () => fail(new Error('Could not load pdf-lib')); document.head.appendChild(s); });
+  return (PDFLib = window.PDFLib);
+}
+
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clamp = v => Math.max(0, Math.min(1, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Storage: IndexedDB for PDFs, notes and collections
+// ─────────────────────────────────────────────────────────────────────────────
+const DB = await new Promise((ok, fail) => {
+  const r = indexedDB.open('face-reader', 3);
+  r.onupgradeneeded = () => {
+    const db = r.result, has = n => db.objectStoreNames.contains(n);
+    if (!has('docs')) db.createObjectStore('docs', { keyPath: 'id' });
+    if (!has('files')) db.createObjectStore('files', { keyPath: 'id' });
+    if (!has('collections')) db.createObjectStore('collections', { keyPath: 'id' });
+    if (!has('notes')) db.createObjectStore('notes', { keyPath: 'id' }).createIndex('doc', 'docId');
+    if (!has('ink')) db.createObjectStore('ink', { keyPath: 'id' }).createIndex('doc', 'docId');
+    if (!has('setlists')) db.createObjectStore('setlists', { keyPath: 'id' });
+  };
+  r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+});
+function tx(store, mode, fn) {
+  return new Promise((ok, fail) => {
+    const t = DB.transaction(store, mode), s = t.objectStore(store); let out;
+    const req = fn(s); if (req) req.onsuccess = () => { out = req.result; };
+    t.oncomplete = () => ok(out); t.onerror = () => fail(t.error);
+  });
+}
+const db = {
+  all: store => tx(store, 'readonly', s => s.getAll()),
+  get: (store, id) => tx(store, 'readonly', s => s.get(id)),
+  put: (store, v) => tx(store, 'readwrite', s => s.put(v)),
+  del: (store, id) => tx(store, 'readwrite', s => s.delete(id)),
+  notesFor: docId => tx('notes', 'readonly', s => s.index('doc').getAll(docId)),
+  inkFor: docId => tx('ink', 'readonly', s => s.index('doc').getAll(docId)),
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Settings (localStorage)
+// ─────────────────────────────────────────────────────────────────────────────
+const SETTINGS_KEY = 'face-reader-settings';
+const S = Object.assign({
+  bind: { next: { param: 'smile', thr: 0.55 }, prev: { param: 'mouth', thr: 0.55 } },
+  holdMs: 150, coolMs: 900, rearm: 0.7, smooth: 0.4,
+  neutral: null, zoomMode: 'width', zoom: 1, collection: 'all',
+  layout: 'single', coverAlone: true, tool: 'none',
+  colors: { note: '#fff6a8', pen: '#e53935', hl: '#ffeb3b' }, sizes: { pen: 2.5, hl: 14, eraser: 10 },
+}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(S));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Library view
+// ─────────────────────────────────────────────────────────────────────────────
+let docs = [], collections = [], setlists = [];
+async function refreshLibrary() {
+  [docs, collections, setlists] = await Promise.all([db.all('docs'), db.all('collections'), db.all('setlists')]);
+  setlists.sort((a, b) => a.name.localeCompare(b.name));
+  if (S.collection.startsWith('set:') && !setlists.some(x => 'set:' + x.id === S.collection)) S.collection = 'all';
+  docs.sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
+  collections.sort((a, b) => a.name.localeCompare(b.name));
+  if (S.collection !== 'all' && S.collection !== 'recent' && !S.collection.startsWith('set:') && !collections.some(c => c.id === S.collection)) S.collection = 'all';
+  renderCollections(); renderSetlists(); renderGrid();
+}
+function renderCollections() {
+  const items = [{ id: 'all', name: 'All PDFs', count: docs.length, fixed: true }, { id: 'recent', name: 'Recently read', count: docs.filter(d => d.opened).length, fixed: true },
+    ...collections.map(c => ({ ...c, count: docs.filter(d => d.collections?.includes(c.id)).length }))];
+  $('collList').innerHTML = items.map(c => `<div class="coll ${S.collection === c.id ? 'sel' : ''}" data-id="${c.id}">
+    <span>${c.fixed ? (c.id === 'all' ? '▤' : '◷') : '▣'}</span><span class="nm">${esc(c.name)}</span><span class="ct">${c.count}</span>
+    ${c.fixed ? '' : '<span class="act"><button class="ghost" data-a="ren" title="Rename">✎</button><button class="ghost" data-a="del" title="Delete collection">✕</button></span>'}</div>`).join('') ;
+  $('collList').querySelectorAll('.coll').forEach(el => {
+    const id = el.dataset.id;
+    el.onclick = e => {
+      const a = e.target.dataset.a;
+      if (a === 'ren') return renameCollection(id);
+      if (a === 'del') return deleteCollection(id);
+      S.collection = id; saveSettings(); renderCollections(); renderSetlists(); renderGrid();
+    };
+    if (!['all', 'recent'].includes(id)) {
+      el.ondragover = e => { e.preventDefault(); el.classList.add('drop'); };
+      el.ondragleave = () => el.classList.remove('drop');
+      el.ondrop = async e => { e.preventDefault(); el.classList.remove('drop'); const docId = e.dataTransfer.getData('text/doc'); if (docId) { await setInCollection(docId, id, true); toast('Added to ' + collections.find(c => c.id === id).name); } };
+    }
+  });
+}
+function renderGrid() {
+  const inSet = S.collection.startsWith('set:');
+  $('grid').classList.toggle('hidden', inSet); $('setView').classList.toggle('hidden', !inSet); $('search').classList.toggle('hidden', inSet);
+  if (inSet) { $('drop').classList.add('hidden'); return renderSetView(); }
+  const q = $('search').value.trim().toLowerCase();
+  let list = docs;
+  if (S.collection === 'recent') list = docs.filter(d => d.opened);
+  else if (S.collection !== 'all') list = docs.filter(d => d.collections?.includes(S.collection));
+  if (q) list = list.filter(d => d.name.toLowerCase().includes(q));
+  const coll = collections.find(c => c.id === S.collection);
+  $('shelfTitle').textContent = S.collection === 'all' ? 'All PDFs' : S.collection === 'recent' ? 'Recently read' : coll?.name || '';
+  $('drop').classList.toggle('hidden', docs.length > 0 && list.length > 0);
+  if (docs.length && !list.length) $('drop').innerHTML = q ? 'No PDFs match your search.' : 'This collection is empty.<br><span class="small">Drag PDFs here from “All PDFs”, or use the ⋯ menu on a PDF.</span>';
+  else $('drop').innerHTML = 'Drop PDF files here or tap <b>Add PDFs</b>.<br><span class="small">Files stay in this browser (IndexedDB). Nothing is uploaded.</span>';
+  $('grid').innerHTML = list.map(d => {
+    const pct = d.pages ? Math.round(((d.lastPage || 1) / d.pages) * 100) : 0;
+    const tags = (d.collections || []).map(id => collections.find(c => c.id === id)).filter(Boolean).map(c => `<span class="tag">${esc(c.name)}</span>`).join('');
+    return `<div class="doc" draggable="true" data-id="${d.id}">
+      <div class="th" style="${d.thumb ? `background-image:url(${d.thumb})` : ''}">${d.thumb ? '' : 'PDF'}</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      <div class="meta"><div class="nm" title="${esc(d.name)}">${esc(d.name)}</div>
+      <div class="sub"><span>${d.pages || '?'} pages</span><span>${d.lastPage ? 'p. ' + d.lastPage : 'new'}</span></div>
+      <div class="tags">${tags}</div></div>
+      <button class="menu" data-a="menu">⋯</button></div>`;
+  }).join('');
+  $('grid').querySelectorAll('.doc').forEach(el => {
+    el.onclick = e => { if (e.target.dataset.a === 'menu') docMenu(el.dataset.id, e.target); else openDoc(el.dataset.id); };
+    el.ondragstart = e => e.dataTransfer.setData('text/doc', el.dataset.id);
+  });
+}
+async function setInCollection(docId, collId, on) {
+  const d = await db.get('docs', docId); d.collections = d.collections || [];
+  d.collections = on ? [...new Set([...d.collections, collId])] : d.collections.filter(x => x !== collId);
+  await db.put('docs', d); await refreshLibrary();
+}
+async function newCollection(name) {
+  name = (name ?? prompt('Name of the new collection:'))?.trim(); if (!name) return null;
+  const c = { id: uid(), name, created: Date.now() }; await db.put('collections', c); await refreshLibrary(); return c;
+}
+async function renameCollection(id) {
+  const c = collections.find(x => x.id === id); const name = prompt('Rename collection:', c.name)?.trim(); if (!name) return;
+  c.name = name; await db.put('collections', c); refreshLibrary();
+}
+async function deleteCollection(id) {
+  const c = collections.find(x => x.id === id);
+  if (!confirm(`Delete the collection “${c.name}”? The PDFs stay in your library.`)) return;
+  for (const d of docs.filter(d => d.collections?.includes(id))) { d.collections = d.collections.filter(x => x !== id); await db.put('docs', d); }
+  await db.del('collections', id); if (S.collection === id) S.collection = 'all'; refreshLibrary();
+}
+function closePopover() { document.querySelector('.popover')?.remove(); }
+function docMenu(docId, anchor) {
+  closePopover();
+  const d = docs.find(x => x.id === docId), p = document.createElement('div'); p.className = 'popover';
+  p.innerHTML = `<div class="small muted" style="padding:4px 8px">Collections</div>` +
+    collections.map(c => `<label class="row"><input type="checkbox" data-c="${c.id}" ${d.collections?.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') +
+    `<div class="row" data-a="newc">+ New collection…</div><hr><div class="small muted" style="padding:4px 8px">Add to setlist</div>` +
+    setlists.map(sl => `<div class="row" data-set="${sl.id}">♫ ${esc(sl.name)}<span class="muted small">${sl.items.length}</span></div>`).join('') +
+    `<div class="row" data-a="news">+ New setlist…</div><hr><div class="row" data-a="ren">Rename PDF…</div><div class="row danger" data-a="del">Delete PDF and its notes</div>`;
+  document.body.appendChild(p);
+  const r = anchor.getBoundingClientRect(); p.style.left = Math.min(r.left, innerWidth - 220) + 'px'; p.style.top = (r.bottom + 4) + 'px';
+  p.onclick = async e => {
+    e.stopPropagation();
+    const cb = e.target.closest('input[data-c]'); if (cb) { await setInCollection(docId, cb.dataset.c, cb.checked); return; }
+    const st = e.target.closest('[data-set]'); if (st) { closePopover(); await addToSetlist(st.dataset.set, docId); return; }
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'news') { closePopover(); const sl = await newSetlist(); if (sl) await addToSetlist(sl.id, docId); return; }
+    if (a === 'newc') { closePopover(); const c = await newCollection(); if (c) await setInCollection(docId, c.id, true); }
+    if (a === 'ren') { closePopover(); const n = prompt('Rename PDF:', d.name)?.trim(); if (n) { d.name = n; await db.put('docs', d); refreshLibrary(); } }
+    if (a === 'del') { closePopover(); if (confirm(`Delete “${d.name}” and all its notes from this browser?`)) await deleteDoc(docId); }
+  };
+  setTimeout(() => document.addEventListener('click', closePopover, { once: true }), 0);
+}
+async function deleteDoc(id) {
+  for (const n of await db.notesFor(id)) await db.del('notes', n.id);
+  for (const st of await db.inkFor(id)) await db.del('ink', st.id);
+  await db.del('files', id); await db.del('docs', id); refreshLibrary();
+}
+// Store PDF bytes as a new library item (with a thumbnail of page 1)
+async function storePdf(buf, name, extra = {}) {
+  const id = uid(), pdf = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+  const page = await pdf.getPage(1), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 340 / vp0.width });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const doc = { id, name, size: buf.byteLength, pages: pdf.numPages, added: Date.now(), lastPage: 0, thumb: c.toDataURL('image/jpeg', .75), collections: [], ...extra };
+  await db.put('files', { id, data: buf }); await db.put('docs', doc); pdf.destroy();
+  return doc;
+}
+// ── Setlists: ordered lists of PDFs that play one after another ──────────────
+function renderSetlists() {
+  $('setList').innerHTML = setlists.map(sl => `<div class="coll set ${S.collection === 'set:' + sl.id ? 'sel' : ''}" data-id="${sl.id}">
+    <span>♫</span><span class="nm">${esc(sl.name)}</span><span class="ct">${sl.items.filter(i => docs.some(d => d.id === i)).length}</span>
+    <span class="act"><button class="ghost" data-a="ren" title="Rename">✎</button><button class="ghost" data-a="del" title="Delete setlist">✕</button></span></div>`).join('');
+  $('setList').querySelectorAll('.coll').forEach(el => {
+    const sl = setlists.find(x => x.id === el.dataset.id);
+    el.onclick = async e => {
+      const a = e.target.dataset.a;
+      if (a === 'ren') { const n = prompt('Rename setlist:', sl.name)?.trim(); if (n) { sl.name = n; await db.put('setlists', sl); refreshLibrary(); } return; }
+      if (a === 'del') { if (confirm(`Delete the setlist “${sl.name}”? The PDFs stay in your library.`)) { await db.del('setlists', sl.id); refreshLibrary(); } return; }
+      S.collection = 'set:' + sl.id; saveSettings(); renderCollections(); renderSetlists(); renderGrid();
+    };
+    el.ondragover = e => { e.preventDefault(); el.classList.add('drop'); };
+    el.ondragleave = () => el.classList.remove('drop');
+    el.ondrop = async e => { e.preventDefault(); el.classList.remove('drop'); const docId = e.dataTransfer.getData('text/doc'); if (docId) await addToSetlist(sl.id, docId); };
+  });
+}
+async function newSetlist() {
+  const name = prompt('Name of the new setlist:')?.trim(); if (!name) return null;
+  const sl = { id: uid(), name, items: [], created: Date.now() }; await db.put('setlists', sl); await refreshLibrary(); return sl;
+}
+async function addToSetlist(setId, docId) {
+  const sl = setlists.find(x => x.id === setId); sl.items.push(docId); await db.put('setlists', sl);
+  toast(`Added to ${sl.name} (#${sl.items.length})`); refreshLibrary();
+}
+$('newSet').onclick = async () => { const sl = await newSetlist(); if (sl) { S.collection = 'set:' + sl.id; saveSettings(); refreshLibrary(); } };
+function renderSetView() {
+  const sl = setlists.find(x => 'set:' + x.id === S.collection); if (!sl) return;
+  const items = sl.items.map((id, i) => ({ d: docs.find(d => d.id === id), i })).filter(x => x.d);
+  $('shelfTitle').textContent = '♫ ' + sl.name;
+  $('setView').innerHTML = `<div class="shead"><button class="primary" data-a="play" ${items.length ? '' : 'disabled'}>▶ Play in read mode</button><button data-a="add">+ Add from library</button>
+    <span class="muted small" style="align-self:center">${items.length ? 'Drag ☰ or use ↑ ↓ to reorder. Tap a piece to open it.' : 'Add PDFs from your library, or drag PDF cards onto the setlist on the left.'}</span></div>
+    <div class="srows">${items.map(({ d, i }, n) => `<div class="srow" data-i="${i}">
+      <span class="hdl" title="Drag to reorder">☰</span><span class="ix">${n + 1}</span>
+      <span class="tn" style="${d.thumb ? `background-image:url(${d.thumb})` : ''}"></span>
+      <div style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${d.pages || '?'} pages</div></div>
+      <span class="bt"><button data-a="up" title="Move up" ${n ? '' : 'disabled'}>↑</button><button data-a="down" title="Move down" ${n < items.length - 1 ? '' : 'disabled'}>↓</button><button data-a="rm" class="danger" title="Remove from setlist">✕</button></span></div>`).join('')}</div>`;
+  const save = async () => { await db.put('setlists', sl); refreshLibrary(); };
+  const order = () => [...$('setView').querySelectorAll('.srow')].map(r => +r.dataset.i);
+  $('setView').querySelector('[data-a=play]').onclick = async () => { await playSetlist(sl.id, 0); setReadMode(true); };
+  $('setView').querySelector('[data-a=add]').onclick = e => { e.stopPropagation(); setlistPicker(sl, e.target); };
+  $('setView').querySelectorAll('.srow').forEach(row => {
+    const i = +row.dataset.i;
+    row.onclick = async e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (e.target.closest('.hdl')) return;
+      if (a === 'up' || a === 'down') { const ord = order(), k = ord.indexOf(i), j = k + (a === 'up' ? -1 : 1); [ord[k], ord[j]] = [ord[j], ord[k]]; sl.items = ord.map(x => sl.items[x]); return save(); }
+      if (a === 'rm') { sl.items.splice(i, 1); return save(); }
+      const k = order().indexOf(i); playSetlist(sl.id, k, true);
+    };
+    // Drag to reorder (mouse, touch or pencil)
+    row.querySelector('.hdl').addEventListener('pointerdown', e => {
+      e.preventDefault(); const hdl = window; row.classList.add('dragging'); // window listeners: moving the row in the DOM drops pointer capture
+      const move = ev => {
+        const rows = [...$('setView').querySelectorAll('.srow')].filter(r => r !== row);
+        const after = rows.find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+        if (after) after.before(row); else rows.at(-1)?.after(row);
+      };
+      const up = () => { hdl.removeEventListener('pointermove', move); hdl.removeEventListener('pointerup', up); hdl.removeEventListener('pointercancel', up); row.classList.remove('dragging'); sl.items = order().map(x => sl.items[x]); save(); };
+      hdl.addEventListener('pointermove', move); hdl.addEventListener('pointerup', up); hdl.addEventListener('pointercancel', up);
+    });
+  });
+}
+function setlistPicker(sl, anchor) {
+  closePopover();
+  const p = document.createElement('div'); p.className = 'popover'; p.style.maxHeight = '60vh'; p.style.overflow = 'auto';
+  p.innerHTML = `<div class="small muted" style="padding:4px 8px">Tap to add to “${esc(sl.name)}”</div>` + (docs.length ? docs.map(d => `<div class="row" data-id="${d.id}">＋ ${esc(d.name)}<span class="muted small">${sl.items.filter(x => x === d.id).length ? '✓' : ''}</span></div>`).join('') : '<div class="row muted">Your library is empty.</div>');
+  document.body.appendChild(p);
+  const r = anchor.getBoundingClientRect(); p.style.left = Math.min(r.left, innerWidth - 260) + 'px'; p.style.top = (r.bottom + 4) + 'px';
+  p.onclick = async e => { e.stopPropagation(); const id = e.target.closest('[data-id]')?.dataset.id; if (!id) return; sl.items.push(id); await db.put('setlists', sl); e.target.closest('.row').querySelector('.muted').textContent = '✓'; refreshLibrary(); };
+  setTimeout(() => document.addEventListener('click', closePopover, { once: true }), 0);
+}
+async function playSetlist(setId, index) {
+  const sl = setlists.find(x => x.id === setId) || await db.get('setlists', setId);
+  const ids = sl.items.filter(id => docs.some(d => d.id === id)); if (!ids[index]) return;
+  await openDoc(ids[index], { set: { id: setId, index } });
+}
+async function importFiles(files) {
+  const pdfs = [...files].filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+  if (!pdfs.length) { toast('Only PDF files can be added.'); return; }
+  const set = S.collection.startsWith('set:') ? setlists.find(x => 'set:' + x.id === S.collection) : null;
+  const target = !set && !['all', 'recent'].includes(S.collection) ? S.collection : null;
+  for (const f of pdfs) {
+    try {
+      const d = await storePdf(await f.arrayBuffer(), f.name.replace(/\.pdf$/i, ''), { collections: target ? [target] : [] });
+      if (set) set.items.push(d.id);
+    } catch (e) { console.error(e); toast('Could not read ' + f.name); }
+  }
+  if (set) await db.put('setlists', set);
+  await refreshLibrary(); toast(pdfs.length === 1 ? 'PDF added' : pdfs.length + ' PDFs added');
+}
+$('addPdf').onclick = () => $('fileIn').click();
+$('fileIn').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
+$('newColl').onclick = () => newCollection();
+$('search').oninput = renderGrid;
+let dragDepth = 0;
+addEventListener('dragenter', e => { if (e.dataTransfer.types.includes('Files')) { dragDepth++; document.body.classList.add('dragging'); $('drop').classList.remove('hidden'); } });
+addEventListener('dragleave', e => { if (e.dataTransfer.types.includes('Files') && --dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); renderGrid(); } });
+addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); if (!$('library').classList.contains('hidden')) importFiles(e.dataTransfer.files); });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reader view (one or two pages side by side)
+// ─────────────────────────────────────────────────────────────────────────────
+let cur = null; // { doc, pdf, bytes, page (first page of the spread), notes, ink, boxes, scale, undo }
+const GAP = 16, sleep = ms => new Promise(r => setTimeout(r, ms));
+async function openDoc(id, opts = {}) {
+  const [doc, file] = await Promise.all([db.get('docs', id), db.get('files', id)]);
+  if (!file) { toast('File missing'); return; }
+  if (cur?.pdf) cur.pdf.destroy();
+  const pdf = await pdfjsLib.getDocument({ data: file.data.slice(0) }).promise;
+  const [notes, ink] = await Promise.all([db.notesFor(id), db.inkFor(id)]);
+  cur = { doc, pdf, bytes: file.data, page: 1, notes, ink, boxes: {}, token: 0, undo: [], set: opts.set || null };
+  cur.page = spreadOf(opts.set ? (opts.atEnd ? pdf.numPages : 1) : doc.lastPage || 1)[0];
+  const sl = opts.set && (setlists.find(x => x.id === opts.set.id) || await db.get('setlists', opts.set.id));
+  const total = sl ? sl.items.filter(i => docs.some(d => d.id === i)).length : 0;
+  $('setBadge').classList.toggle('hidden', !sl);
+  if (sl) { $('setBadge').textContent = `♫ ${opts.set.index + 1}/${total}`; $('setBadge').title = 'Setlist: ' + sl.name; toast(`♫ ${opts.set.index + 1}/${total} · ${doc.name}`); }
+  doc.opened = Date.now(); doc.pages = pdf.numPages; db.put('docs', doc);
+  $('library').classList.add('hidden'); $('reader').classList.remove('hidden'); $('toLibrary').classList.remove('hidden'); document.body.classList.add('inReader');
+  $('docTitle').textContent = doc.name; $('docTitle').title = doc.name; $('pageCount').textContent = '/ ' + pdf.numPages;
+  renderNoteList(); await renderPage();
+}
+function closeReader() {
+  setTool('none'); setReadMode(false); document.body.classList.remove('inReader');
+  if (cur?.pdf) cur.pdf.destroy(); cur = null;
+  $('reader').classList.add('hidden'); $('library').classList.remove('hidden'); $('toLibrary').classList.add('hidden');
+  refreshLibrary();
+}
+$('toLibrary').onclick = closeReader;
+
+// Which pages are shown together. In two-page mode the cover can stand alone, like a printed book.
+function spreadOf(p) {
+  const N = cur.pdf.numPages; p = Math.max(1, Math.min(N, p));
+  if (S.layout !== 'double') return [p];
+  let a;
+  if (S.coverAlone) { if (p === 1) return [1]; a = p % 2 === 0 ? p : p - 1; }
+  else a = p % 2 === 1 ? p : p - 1;
+  return a + 1 <= N ? [a, a + 1] : [a];
+}
+async function renderPage(dir = 0) {
+  if (!cur) return;
+  const token = ++cur.token, nums = spreadOf(cur.page);
+  cur.page = nums[0];
+  const pages = await Promise.all(nums.map(n => cur.pdf.getPage(n)));
+  if (!cur || token !== cur.token) return;
+  const bases = pages.map(p => p.getViewport({ scale: 1 })), viewer = $('viewer');
+  const reading = document.body.classList.contains('readMode'), pad = reading ? 16 : 40, zoomMode = reading ? 'page' : S.zoomMode;
+  const availW = viewer.clientWidth - pad - GAP * (nums.length - 1), availH = viewer.clientHeight - pad;
+  const totalW = bases.reduce((s, b) => s + b.width, 0), maxH = Math.max(...bases.map(b => b.height));
+  let scale = zoomMode === 'width' ? availW / totalW : zoomMode === 'page' ? Math.min(availW / totalW, availH / maxH) : S.zoom;
+  scale = Math.max(.2, Math.min(5, scale));
+  const dpr = devicePixelRatio || 1;
+  let rendered;
+  try {
+    rendered = await Promise.all(pages.map(async (page, i) => {
+      const vp = page.getViewport({ scale: scale * dpr }), c = document.createElement('canvas');
+      c.className = 'pdf'; c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      return { n: nums[i], c, w: vp.width / dpr, h: vp.height / dpr };
+    }));
+  } catch (e) { console.error(e); return; }
+  if (!cur || token !== cur.token) return;
+  const spread = $('spread');
+  if (dir) { spread.classList.add(dir > 0 ? 'out-left' : 'out-right'); await sleep(150); if (!cur || token !== cur.token) return; }
+  cur.scale = scale; cur.boxes = {}; spread.innerHTML = '';
+  for (const r of rendered) {
+    const box = document.createElement('div'); box.className = 'pageBox'; box.dataset.page = r.n;
+    box.style.width = r.w + 'px'; box.style.height = r.h + 'px';
+    r.c.style.width = r.w + 'px'; r.c.style.height = r.h + 'px';
+    const ink = document.createElement('canvas'); ink.className = 'ink'; ink.width = r.c.width; ink.height = r.c.height;
+    const layer = document.createElement('div'); layer.className = 'noteLayer';
+    box.append(r.c, ink, layer); spread.appendChild(box);
+    cur.boxes[r.n] = { box, ink, layer, w: r.w, h: r.h };
+    attachPointer(box, r.n); drawInk(r.n); renderNotes(r.n);
+  }
+  spread.insertAdjacentHTML('beforeend', '<div class="edgeZone l">‹</div><div class="edgeZone r">›</div>');
+  spread.style.transition = 'none'; spread.classList.remove('out-left', 'out-right');
+  if (dir) spread.classList.add(dir > 0 ? 'out-right' : 'out-left');
+  spread.offsetWidth; spread.style.transition = ''; spread.classList.remove('out-left', 'out-right');
+  const last = nums[nums.length - 1];
+  $('pageNum').value = nums.length > 1 ? nums[0] + '–' + last : nums[0];
+  $('zoomLbl').textContent = Math.round(scale * 100) + '%';
+  $('prev').disabled = nums[0] <= 1 && !cur.set; $('next').disabled = last >= cur.pdf.numPages && !cur.set;
+  if (dir) viewer.scrollTop = 0;
+  if (cur.doc.lastPage !== nums[0]) { cur.doc.lastPage = nums[0]; db.put('docs', cur.doc); }
+}
+function goTo(n, dir) {
+  if (!cur) return false;
+  const start = spreadOf(n)[0]; if (start === cur.page) return false;
+  dir = dir ?? Math.sign(start - cur.page); cur.page = start; renderPage(dir); return true;
+}
+function flash(sym) { const f = $('turnFlash'); f.textContent = sym; f.style[sym === '›' ? 'right' : 'left'] = '30px'; f.style[sym === '›' ? 'left' : 'right'] = 'auto'; f.classList.add('show'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('show'))); }
+// In a setlist, turning past the last page opens the next piece (and back past page 1 the previous one)
+async function setlistStep(d) {
+  const sl = setlists.find(x => x.id === cur.set.id) || await db.get('setlists', cur.set.id); if (!sl) return false;
+  const ids = sl.items.filter(id => docs.some(x => x.id === id)), i = cur.set.index + d;
+  if (i < 0) { toast('Start of setlist'); return false; }
+  if (i >= ids.length) { toast('End of setlist “' + sl.name + '”'); return false; }
+  await openDoc(ids[i], { set: { id: sl.id, index: i }, atEnd: d < 0 }); return true;
+}
+const nextPage = () => { if (!cur) return false; const s = spreadOf(cur.page); if (s[s.length - 1] >= cur.pdf.numPages && cur.set) { setlistStep(1); return true; } return goTo(s[s.length - 1] + 1, 1); };
+const prevPage = () => { if (!cur) return false; if (cur.page <= 1 && cur.set) { setlistStep(-1); return true; } return goTo(cur.page - 1, -1); };
+$('next').onclick = nextPage; $('prev').onclick = prevPage;
+// Click the left or right edge of the page(s) to turn (only when no drawing/note tool is active)
+const EDGE = .14;
+function edgeAt(e) {
+  const sp = $('spread'); if (S.tool !== 'none' || e.target.closest('.note')) return 0;
+  const r = sp.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+  return x >= 0 && x < EDGE ? -1 : x > 1 - EDGE && x <= 1 ? 1 : 0;
+}
+$('spread').addEventListener('mousemove', e => { const z = edgeAt(e), sp = $('spread'); sp.classList.toggle('hover-l', z < 0); sp.classList.toggle('hover-r', z > 0); });
+$('spread').addEventListener('mouseleave', () => $('spread').classList.remove('hover-l', 'hover-r'));
+$('spread').addEventListener('click', e => { if (window.getSelection()?.toString()) return; const z = edgeAt(e); if (z > 0) nextPage(); else if (z < 0) prevPage(); });
+$('pageNum').onchange = e => { const n = parseInt(e.target.value, 10); if (n) goTo(n); else renderPage(); };
+$('zoomIn').onclick = () => { S.zoomMode = 'custom'; S.zoom = (cur?.scale || 1) * 1.2; saveSettings(); renderPage(); };
+$('zoomOut').onclick = () => { S.zoomMode = 'custom'; S.zoom = (cur?.scale || 1) / 1.2; saveSettings(); renderPage(); };
+$('fitW').onclick = () => { S.zoomMode = 'width'; saveSettings(); renderPage(); };
+$('fitP').onclick = () => { S.zoomMode = 'page'; saveSettings(); renderPage(); };
+function setLayout(l) {
+  S.layout = l; saveSettings();
+  document.querySelectorAll('#layoutSeg button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
+  $('coverWrap').classList.toggle('hidden', l !== 'double');
+  if (cur) { cur.page = spreadOf(cur.page)[0]; renderPage(); }
+}
+document.querySelectorAll('#layoutSeg button').forEach(b => b.onclick = () => setLayout(b.dataset.l));
+$('coverAlone').checked = S.coverAlone;
+$('coverAlone').onchange = e => { S.coverAlone = e.target.checked; saveSettings(); if (cur) { cur.page = spreadOf(cur.page)[0]; renderPage(); } };
+setLayout(S.layout);
+let resizeT; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => cur && (S.zoomMode !== 'custom' || document.body.classList.contains('readMode')) && renderPage(), 150); });
+// Hide panels (top bar + face panel) and fullscreen read mode
+function setHidePanels(on) { S.hidePanels = on; saveSettings(); document.body.classList.toggle('hidePanels', on); $('hidePanelsBtn').classList.toggle('on', on); $('hidePanelsBtn').innerHTML = on ? '◨<span class="lbl"> Show panels</span>' : '◨<span class="lbl"> Hide panels</span>'; if (cur) renderPage(); }
+$('hidePanelsBtn').onclick = () => setHidePanels(!S.hidePanels);
+$('libBtn2').onclick = () => closeReader();
+setHidePanels(!!S.hidePanels);
+let uiTimer;
+function pokeUi() { document.body.classList.add('showUi'); clearTimeout(uiTimer); uiTimer = setTimeout(() => document.body.classList.remove('showUi'), 2000); }
+async function setReadMode(on) {
+  if (on === document.body.classList.contains('readMode')) return;
+  document.body.classList.toggle('readMode', on); setTool('none');
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement, de = document.documentElement;
+  if (on) { pokeUi(); try { if (!fsEl()) await (de.requestFullscreen ? de.requestFullscreen() : de.webkitRequestFullscreen?.()); } catch {} }
+  else if (fsEl()) { try { await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen?.()); } catch {} }
+  if (cur) renderPage();
+}
+$('readBtn').onclick = () => setReadMode(true);
+$('exitRead').onclick = () => setReadMode(false);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!(document.fullscreenElement || document.webkitFullscreenElement)) setReadMode(false); });
+addEventListener('pointerdown', () => { if (document.body.classList.contains('readMode')) pokeUi(); });
+
+// ── Mobile drawers, swipe and pinch zoom ─────────────────────────────────────
+function openDrawer(id) {
+  for (const d of ['notesPanel', 'facePanel']) $(d).classList.toggle('open', d === id && !$(d).classList.contains('open'));
+  $('scrim').classList.toggle('show', !!document.querySelector('#notesPanel.open,#facePanel.open'));
+}
+$('notesToggle').onclick = () => openDrawer('notesPanel');
+$('faceToggle').onclick = () => openDrawer('facePanel');
+$('facePill').onclick = () => { if (cur && innerWidth <= 1000) openDrawer('facePanel'); };
+$('scrim').onclick = () => openDrawer(null);
+document.querySelectorAll('.closeDrawer').forEach(b => b.onclick = () => openDrawer(null));
+$('noteList').addEventListener('click', () => { if (innerWidth <= 1000) openDrawer(null); });
+{
+  const vw = $('viewer'); let pinch = null, swipe = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  vw.addEventListener('touchstart', e => {
+    if (!cur) return;
+    if (e.touches.length === 2 && (S.tool === 'none' || penSeen)) { pinch = { d: dist(e.touches), k: 1 }; swipe = null; $('spread').style.transition = 'none'; }
+    else if (e.touches.length === 1) swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  vw.addEventListener('touchmove', e => {
+    if (pinch && e.touches.length === 2) { pinch.k = Math.max(.4, Math.min(4, dist(e.touches) / pinch.d)); $('spread').style.transform = `scale(${pinch.k})`; }
+  }, { passive: true });
+  vw.addEventListener('touchend', e => {
+    if (pinch && e.touches.length < 2) {
+      const k = pinch.k; pinch = null; $('spread').style.transform = ''; $('spread').style.transition = '';
+      if (Math.abs(k - 1) > .05) { S.zoomMode = 'custom'; S.zoom = cur.scale * k; saveSettings(); renderPage(); }
+      return;
+    }
+    if (!swipe || S.tool !== 'none' || e.target.closest?.('.note')) { swipe = null; return; }
+    const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y, dt = Date.now() - swipe.t; swipe = null;
+    const canScrollX = vw.scrollWidth > vw.clientWidth + 4;
+    if (!canScrollX && dt < 700 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) nextPage(); else prevPage(); }
+  }, { passive: true });
+}
+// ── Metronome (Web Audio lookahead scheduler, sample-accurate timing) ─────────
+const M = Object.assign({ bpm: 90, beats: 4, sub: 1, sound: 'click', vol: .7, accent: true, flash: false, open: false, compact: false, x: null, y: null }, S.metro || {});
+S.metro = M;
+let actx = null, mPlaying = false, mTimer = null, nextTime = 0, tick = 0, mQueue = [];
+const TEMPO_NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+const saveMetro = () => saveSettings();
+function mRender() {
+  $('mBpm').value = M.bpm; $('mSlider').value = M.bpm; $('mMiniBpm').textContent = M.bpm + ' BPM';
+  $('mName').textContent = TEMPO_NAMES.find(([b]) => M.bpm < b)[1];
+  $('mBeats').value = M.beats; $('mSub').value = M.sub; $('mSound').value = M.sound; $('mVol').value = M.vol; $('mAccent').checked = M.accent; $('mFlash').checked = M.flash;
+  $('mDots').innerHTML = Array.from({ length: M.beats }, (_, i) => `<i class="${i === 0 && M.accent ? 'acc' : ''}"></i>`).join('');
+  $('metro').classList.toggle('hidden', !M.open); $('metro').classList.toggle('compact', M.compact);
+  $('metroBtn').classList.toggle('on', mPlaying);
+  $('mPlay').textContent = mPlaying ? '■ Stop' : '▶ Start'; $('mPlay2').textContent = mPlaying ? '■' : '▶';
+  placeMetro();
+}
+function setBpm(v) { M.bpm = Math.max(20, Math.min(300, Math.round(+v || M.bpm))); mRender(); saveMetro(); }
+function click(time, level) { // level 2 = accent, 1 = beat, 0 = subdivision
+  if (M.sound === 'silent' || M.vol <= 0) return;
+  const o = actx.createOscillator(), g = actx.createGain(), vol = M.vol * [.35, .75, 1][level];
+  const f = { click: [1100, 1600, 2200], wood: [700, 900, 1250], beep: [660, 880, 1320] }[M.sound][level];
+  o.type = M.sound === 'beep' ? 'sine' : M.sound === 'wood' ? 'triangle' : 'square';
+  o.frequency.setValueAtTime(f, time);
+  if (M.sound === 'wood') o.frequency.exponentialRampToValueAtTime(f * .6, time + .05);
+  const len = M.sound === 'beep' ? .09 : .035;
+  g.gain.setValueAtTime(0, time); g.gain.linearRampToValueAtTime(vol * (M.sound === 'click' ? .45 : 1), time + .002);
+  g.gain.exponentialRampToValueAtTime(.0001, time + len);
+  o.connect(g).connect(actx.destination); o.start(time); o.stop(time + len + .02);
+}
+function scheduler() {
+  while (nextTime < actx.currentTime + .12) {
+    const perBeat = M.sub, beat = Math.floor(tick / perBeat) % M.beats, sub = tick % perBeat;
+    const level = sub ? 0 : beat === 0 && M.accent ? 2 : 1;
+    click(nextTime, level);
+    if (!sub) mQueue.push({ t: nextTime, beat, acc: level === 2 });
+    nextTime += 60 / M.bpm / perBeat; tick++;
+  }
+}
+function mDraw() {
+  if (!mPlaying) return;
+  const now = actx.currentTime;
+  while (mQueue.length && mQueue[0].t <= now) {
+    const q = mQueue.shift();
+    $('mDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === q.beat));
+    const md = $('mMiniDot'); md.classList.add('on'); md.classList.toggle('acc', q.acc);
+    if (M.flash) { const bf = $('beatFlash'); bf.classList.add('on'); bf.classList.toggle('acc', q.acc); }
+    clearTimeout(mDraw.t); mDraw.t = setTimeout(() => { $('mMiniDot').classList.remove('on'); $('beatFlash').classList.remove('on'); $('mDots').querySelectorAll('i').forEach(d => d.classList.remove('on')); }, Math.min(120, 30000 / M.bpm));
+  }
+  requestAnimationFrame(mDraw);
+}
+async function mStart() {
+  actx ??= new (window.AudioContext || window.webkitAudioContext)();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iOS: play even with the silent switch on
+  await actx.resume();
+  mPlaying = true; tick = 0; mQueue = []; nextTime = actx.currentTime + .06;
+  scheduler(); mTimer = setInterval(scheduler, 25); requestAnimationFrame(mDraw); mRender();
+}
+function mStop() { mPlaying = false; clearInterval(mTimer); mQueue = []; $('beatFlash').classList.remove('on'); $('mMiniDot').classList.remove('on'); mRender(); }
+const mToggle = () => mPlaying ? mStop() : mStart();
+$('metroBtn').onclick = () => { M.open = !M.open; if (M.open) M.compact = false; saveMetro(); mRender(); };
+$('mClose').onclick = () => { M.open = false; saveMetro(); mRender(); };
+$('mCompact').onclick = () => { M.compact = true; saveMetro(); mRender(); };
+$('mExpand').onclick = () => { M.compact = false; saveMetro(); mRender(); };
+$('mPlay').onclick = mToggle; $('mPlay2').onclick = mToggle;
+$('mMinus').onclick = () => setBpm(M.bpm - 1); $('mPlus').onclick = () => setBpm(M.bpm + 1);
+for (const [id, d] of [['mMinus', -1], ['mPlus', 1]]) { // hold to change faster
+  let t; const stop = () => clearInterval(t);
+  $(id).addEventListener('pointerdown', () => { stop(); let n = 0; t = setInterval(() => { if (++n > 4) setBpm(M.bpm + d * (n > 14 ? 5 : 1)); }, 90); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(ev, stop);
+}
+$('mSlider').oninput = e => setBpm(e.target.value);
+$('mBpm').onchange = e => setBpm(e.target.value);
+$('mBeats').innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+$('mBeats').onchange = e => { M.beats = +e.target.value; saveMetro(); mRender(); };
+$('mSub').onchange = e => { M.sub = +e.target.value; saveMetro(); };
+$('mSound').onchange = e => { M.sound = e.target.value; saveMetro(); };
+$('mVol').oninput = e => { M.vol = +e.target.value; saveMetro(); };
+$('mAccent').onchange = e => { M.accent = e.target.checked; saveMetro(); mRender(); };
+$('mFlash').onchange = e => { M.flash = e.target.checked; saveMetro(); };
+let taps = [];
+$('mTap').addEventListener('pointerdown', () => {
+  const now = performance.now(); taps = taps.filter(t => now - t < 2500); taps.push(now);
+  if (taps.length >= 2) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); setBpm(60000 / iv); }
+  if (taps.length > 6) taps.shift();
+});
+// Drag the metronome by its header (or the BPM label when small)
+function placeMetro() {
+  const el = $('metro'); if (M.x == null) { el.style.left = el.style.top = ''; return; }
+  const w = el.offsetWidth || 280, h = el.offsetHeight || 60;
+  el.style.left = Math.max(4, Math.min(innerWidth - w - 4, M.x)) + 'px'; el.style.top = Math.max(4, Math.min(innerHeight - h - 4, M.y)) + 'px';
+  el.style.right = 'auto'; el.style.bottom = 'auto';
+}
+for (const handle of [document.querySelector('#metro .mhead'), $('mMiniBpm')]) handle.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  const el = $('metro'), r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  handle.setPointerCapture(e.pointerId);
+  const move = ev => { M.x = ev.clientX - dx; M.y = ev.clientY - dy; placeMetro(); };
+  const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); saveMetro(); };
+  handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up);
+});
+$('metro').addEventListener('dblclick', e => { if (e.target.closest('.mhead,.mmini')) { M.x = M.y = null; saveMetro(); mRender(); } });
+addEventListener('resize', () => placeMetro());
+addEventListener('keydown', e => {
+  if (e.target.matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'm' || e.key === 'M') { e.preventDefault(); if (!M.open && !mPlaying) { M.open = true; saveMetro(); } mToggle(); }
+});
+mRender();
+
+// ── Page editor: delete pages / insert blank pages, saved as a new PDF ────────
+let pe = null; // { items: [{src, w, h, del} | {blank, w, h}] }
+async function openPageEditor() {
+  if (!cur) return;
+  setTool('none');
+  const sizes = await Promise.all(Array.from({ length: cur.pdf.numPages }, (_, i) => cur.pdf.getPage(i + 1).then(p => p.getViewport({ scale: 1 }))));
+  pe = { items: sizes.map((v, i) => ({ src: i + 1, w: v.width, h: v.height })), sizes };
+  $('peName').value = cur.doc.name + ' (edited)';
+  $('peSetWrap').classList.toggle('hidden', !setlists.some(sl => sl.items.includes(cur.doc.id)));
+  $('pageEditor').classList.remove('hidden'); renderPageEditor();
+}
+function closePageEditor() { $('pageEditor').classList.add('hidden'); pe?.io?.disconnect(); pe = null; }
+function renderPageEditor() {
+  pe.io?.disconnect();
+  const kept = pe.items.filter(i => !i.del).length, del = pe.items.filter(i => i.del).length, blanks = pe.items.filter(i => i.blank).length;
+  $('peInfo').textContent = `${kept} pages` + (del ? ` · ${del} to delete` : '') + (blanks ? ` · ${blanks} blank added` : '');
+  const add = k => `<button class="peAdd" data-add="${k}" title="Insert a blank page here">＋</button>`;
+  $('peGrid').innerHTML = add(0) + pe.items.map((it, k) => `<div class="peItem ${it.del ? 'del' : ''} ${it.blank ? 'blank' : ''}" data-k="${k}">
+      <div class="pg" style="aspect-ratio:${it.w}/${it.h}">${it.blank ? 'Blank page' : ''}</div>
+      <span class="lb">${it.blank ? 'New blank' : 'Page ' + it.src + (it.del ? ' · deleted' : '')}</span>
+      <button class="x" data-x="${k}" title="${it.blank ? 'Remove' : it.del ? 'Keep this page' : 'Delete this page'}">${it.del ? '↺' : '✕'}</button></div>` + add(k + 1)).join('');
+  // Fit thumbnails to the page shape
+  $('peGrid').querySelectorAll('.peItem').forEach(el => { const it = pe.items[+el.dataset.k], pg = el.querySelector('.pg'), box = pg.clientWidth || 120; const r = it.h / it.w; pg.style.height = Math.min(box * 1.6, box * r) + 'px'; pg.style.width = (Math.min(box * 1.6, box * r) / r) + 'px'; });
+  // Render real page previews lazily
+  pe.io = new IntersectionObserver(ents => ents.forEach(async en => {
+    if (!en.isIntersecting) return; pe.io.unobserve(en.target);
+    const it = pe.items[+en.target.dataset.k]; if (!it || it.blank) return;
+    const page = await cur.pdf.getPage(it.src), pg = en.target.querySelector('.pg'), dpr = devicePixelRatio || 1;
+    const vp = page.getViewport({ scale: (pg.clientWidth * dpr) / page.getViewport({ scale: 1 }).width }), c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; pg.replaceChildren(c);
+  }), { root: $('peGrid'), rootMargin: '200px' });
+  $('peGrid').querySelectorAll('.peItem').forEach(el => pe.io.observe(el));
+}
+$('peGrid').addEventListener('click', e => {
+  const x = e.target.closest('[data-x]'), a = e.target.closest('[data-add]');
+  if (x) { const k = +x.dataset.x, it = pe.items[k]; if (it.blank) pe.items.splice(k, 1); else it.del = !it.del; renderPageEditor(); }
+  if (a) { // a blank page gets the size of the page before it (or after it)
+    const k = +a.dataset.add, ref = pe.items[k - 1] || pe.items[k] || { w: 595.28, h: 841.89 };
+    pe.items.splice(k, 0, { blank: true, w: ref.w, h: ref.h }); renderPageEditor();
+  }
+});
+$('editPagesBtn').onclick = openPageEditor;
+$('peCancel').onclick = closePageEditor;
+addEventListener('keydown', e => { if (e.key === 'Escape' && pe) closePageEditor(); });
+$('peSave').onclick = async () => {
+  const keep = pe.items.filter(i => !i.del), name = $('peName').value.trim() || cur.doc.name + ' (edited)';
+  if (!keep.length) { toast('A PDF needs at least one page.'); return; }
+  if (!pe.items.some(i => i.del || i.blank)) { toast('Nothing changed yet: delete a page or add a blank one.'); return; }
+  $('peSave').disabled = true; $('peSave').textContent = 'Saving…';
+  try {
+    const { PDFDocument } = await loadPdfLib();
+    const src = await PDFDocument.load(cur.bytes.slice(0), { ignoreEncryption: true }), out = await PDFDocument.create();
+    const copied = await out.copyPages(src, keep.filter(i => !i.blank).map(i => i.src - 1));
+    const map = {}; let c = 0;
+    keep.forEach((it, j) => { if (it.blank) out.addPage([it.w, it.h]); else { out.addPage(copied[c++]); map[it.src] = j + 1; } });
+    out.setTitle(name);
+    const saved = await out.save(), bytes = saved.buffer.slice(saved.byteOffset, saved.byteOffset + saved.byteLength);
+    const old = cur.doc, doc = await storePdf(bytes, name, { collections: [...(old.collections || [])], editedFrom: old.id });
+    // Carry notes and drawings over to the new page numbers
+    for (const n of cur.notes) if (map[n.page]) await db.put('notes', { ...n, id: uid(), docId: doc.id, page: map[n.page] });
+    for (const st of cur.ink) if (map[st.page]) await db.put('ink', { ...st, id: uid(), docId: doc.id, page: map[st.page] });
+    if ($('peSetReplace').checked && !$('peSetWrap').classList.contains('hidden'))
+      for (const sl of setlists) if (sl.items.includes(old.id)) { sl.items = sl.items.map(x => x === old.id ? doc.id : x); await db.put('setlists', sl); }
+    const set = cur.set; closePageEditor(); await refreshLibrary();
+    await openDoc(doc.id, set && $('peSetReplace').checked ? { set } : {});
+    toast(`Saved as “${name}”. The original is unchanged.`);
+  } catch (e) { console.error(e); toast('Could not save: ' + (e.message || e)); }
+  finally { $('peSave').disabled = false; $('peSave').textContent = 'Save as new PDF'; }
+};
+
+// Phones start in one-page view
+if (!localStorage.getItem(SETTINGS_KEY + '-mobile-init')) { localStorage.setItem(SETTINGS_KEY + '-mobile-init', '1'); if (innerWidth < 700) setLayout('single'); }
+// Offline app + keep PDFs from being cleared by the browser
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+navigator.storage?.persist?.().catch(() => {});
+addEventListener('mousemove', () => { if (document.body.classList.contains('readMode')) pokeUi(); });
+addEventListener('keydown', e => {
+  if (!cur || e.target.matches('input,textarea,select') || !$('pageEditor').classList.contains('hidden')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); nextPage(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevPage(); }
+  else if (e.key === 'n' || e.key === 'N') setTool(S.tool === 'note' ? 'none' : 'note');
+  else if (e.key === 'd' || e.key === 'D') setTool(S.tool === 'pen' ? 'none' : 'pen');
+  else if (e.key === 'h' || e.key === 'H') setTool(S.tool === 'hl' ? 'none' : 'hl');
+  else if (e.key === 'e' || e.key === 'E') setTool(S.tool === 'eraser' ? 'none' : 'eraser');
+  else if (e.key === 'p' || e.key === 'P') togglePause();
+  else if (e.key === 'f' || e.key === 'F') setReadMode(!document.body.classList.contains('readMode'));
+  else if (e.key === 'b' || e.key === 'B') setHidePanels(!S.hidePanels);
+  else if (e.key === 'Escape') { if (document.body.classList.contains('readMode')) setReadMode(false); else setTool('none'); }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tools and colours
+// ─────────────────────────────────────────────────────────────────────────────
+const LEGACY = { c1: '#fff6a8', c2: '#b8f0c0', c3: '#bfe3ff', c4: '#ffc9d6' };
+const noteHex = c => LEGACY[c] || c || '#fff6a8';
+const SWATCHES = { note: ['#fff6a8', '#b8f0c0', '#bfe3ff', '#ffc9d6', '#ffd8a8', '#e0d4ff'], pen: ['#1f2328', '#e53935', '#1e6fe0', '#1a9e4b', '#8e44ad', '#ff8f00'], hl: ['#ffeb3b', '#7cf27c', '#6ad8ff', '#ff8ad8', '#ffb74d', '#c39bff'] };
+function inkText(hex) { const v = parseInt(hex.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255; return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? '#222' : '#f4f4f4'; }
+function setTool(t) {
+  S.tool = t; saveSettings();
+  document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.body.dataset.tool = t; $('spread').classList.remove('hover-l', 'hover-r');
+  const colored = ['note', 'pen', 'hl'].includes(t);
+  $('colorBox').classList.toggle('dim', !colored);
+  $('toolSize').classList.toggle('hidden', !['pen', 'hl', 'eraser'].includes(t));
+  const key = colored ? t : 'pen';
+  $('toolColor').value = S.colors[key];
+  $('swatches').innerHTML = SWATCHES[key].map(c => `<button class="sw" style="background:${c}" data-c="${c}" title="${c}"></button>`).join('');
+  $('toolSize').value = S.sizes[t] ?? S.sizes.pen; $('toolSize').title = 'Size: ' + $('toolSize').value;
+}
+document.querySelectorAll('#tools button').forEach(b => b.onclick = () => setTool(S.tool === b.dataset.t ? 'none' : b.dataset.t));
+function setColor(c) {
+  const key = ['note', 'pen', 'hl'].includes(S.tool) ? S.tool : 'pen';
+  if (S.tool === 'none' || S.tool === 'eraser') setTool('pen');
+  S.colors[key] = c; $('toolColor').value = c; saveSettings();
+}
+$('toolColor').oninput = e => setColor(e.target.value);
+$('swatches').onclick = e => { const c = e.target.dataset.c; if (c) setColor(c); };
+$('toolSize').oninput = e => { const t = ['pen', 'hl', 'eraser'].includes(S.tool) ? S.tool : 'pen'; S.sizes[t] = +e.target.value; e.target.title = 'Size: ' + e.target.value; saveSettings(); };
+$('undo').onclick = () => undo();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Freehand ink: mouse, touch or pen (with pressure). Points are page-relative (0..1);
+// stroke width is in PDF points so it scales with zoom and exports at the same size.
+// ─────────────────────────────────────────────────────────────────────────────
+let penSeen = false;
+function drawStroke(ctx, st, W, H) {
+  const pts = st.pts, base = st.w * cur.scale;
+  ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = st.color;
+  if (pts.length === 1) {
+    ctx.globalAlpha = st.tool === 'hl' ? .35 : 1;
+    ctx.beginPath(); ctx.arc(pts[0][0] * W, pts[0][1] * H, base * (st.tool === 'hl' ? .5 : .3 + pts[0][2] * .7), 0, 7); ctx.fill();
+  } else if (st.tool === 'hl') {
+    ctx.globalAlpha = .35; ctx.lineWidth = base; ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.stroke();
+  } else {
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineWidth = base * (.3 + (pts[i][2] + pts[i - 1][2]) * .7);
+      ctx.beginPath(); ctx.moveTo(pts[i - 1][0] * W, pts[i - 1][1] * H); ctx.lineTo(pts[i][0] * W, pts[i][1] * H); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function drawInk(n, extra) {
+  const b = cur?.boxes[n]; if (!b) return;
+  const ctx = b.ink.getContext('2d'), dpr = b.ink.width / b.w;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, b.w, b.h);
+  for (const st of cur.ink) if (st.page === n) drawStroke(ctx, st, b.w, b.h);
+  if (extra) drawStroke(ctx, extra, b.w, b.h);
+}
+function eraseAt(n, [x, y], removed) {
+  const b = cur.boxes[n], rad = Math.max(8, S.sizes.eraser * cur.scale);
+  const hit = cur.ink.filter(st => st.page === n && st.pts.some(p => Math.hypot((p[0] - x) * b.w, (p[1] - y) * b.h) < rad + st.w * cur.scale / 2));
+  if (!hit.length) return;
+  cur.ink = cur.ink.filter(st => !hit.includes(st)); hit.forEach(st => { removed.push(st); db.del('ink', st.id); }); drawInk(n);
+}
+function undo() {
+  const a = cur?.undo.pop(); if (!a) { toast('Nothing to undo'); return; }
+  if (a.type === 'add') { cur.ink = cur.ink.filter(s => s !== a.st); db.del('ink', a.st.id); goTo(a.st.page); drawInk(a.st.page); }
+  if (a.type === 'erase') { cur.ink.push(...a.sts); a.sts.forEach(s => db.put('ink', s)); goTo(a.sts[0].page); a.sts.forEach(s => drawInk(s.page)); }
+}
+function attachPointer(box, n) {
+  box.addEventListener('pointerdown', e => {
+    const t = S.tool; if (!cur || t === 'none' || e.target.closest('.note') || e.button > 0) return;
+    if (e.pointerType === 'pen') penSeen = true;
+    else if (e.pointerType === 'touch' && penSeen) return; // palm rejection once a pen has been used
+    const r = box.getBoundingClientRect(), rel = ev => [clamp((ev.clientX - r.left) / r.width), clamp((ev.clientY - r.top) / r.height)];
+    const pr = ev => ev.pointerType === 'pen' ? (ev.pressure || .5) : .5;
+    e.preventDefault();
+    if (t === 'note') { addNote(n, ...rel(e)); return; }
+    box.setPointerCapture(e.pointerId);
+    let move, finish;
+    if (t === 'eraser') {
+      const removed = []; eraseAt(n, rel(e), removed);
+      move = ev => eraseAt(n, rel(ev), removed);
+      finish = () => { if (removed.length) cur.undo.push({ type: 'erase', sts: removed }); };
+    } else {
+      const st = { id: uid(), docId: cur.doc.id, page: n, tool: t, color: S.colors[t], w: S.sizes[t], pts: [[...rel(e), pr(e)]], created: Date.now() };
+      drawInk(n, st);
+      move = ev => { for (const c of ev.getCoalescedEvents?.() || [ev]) st.pts.push([...rel(c), pr(c)]); drawInk(n, st); };
+      finish = () => { st.pts = st.pts.map(p => p.map(v => Math.round(v * 1e4) / 1e4)); cur.ink.push(st); cur.undo.push({ type: 'add', st }); db.put('ink', st); drawInk(n); };
+    }
+    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); finish(); };
+    box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notes: positioned in page-relative coordinates (0..1), so they survive zoom
+// ─────────────────────────────────────────────────────────────────────────────
+async function addNote(page, x, y) {
+  const note = { id: uid(), docId: cur.doc.id, page, x, y, text: '', color: S.colors.note, created: Date.now(), min: false };
+  cur.notes.push(note); await db.put('notes', note); setTool('none');
+  renderNotes(page); renderNoteList();
+  cur.boxes[page]?.layer.querySelector(`[data-id="${note.id}"] textarea`)?.focus();
+}
+const saveNoteSoon = (() => { const timers = {}; return n => { clearTimeout(timers[n.id]); timers[n.id] = setTimeout(() => { db.put('notes', n); renderNoteList(); }, 350); }; })();
+function paintNote(el, n) { const c = noteHex(n.color); el.style.background = c; el.style.color = inkText(c); }
+function renderNotes(page) {
+  const b = cur.boxes[page]; if (!b) return; const layer = b.layer; layer.innerHTML = '';
+  const k = Math.max(.6, Math.min(1.4, cur.scale)); // notes scale a little with zoom
+  for (const n of cur.notes.filter(n => n.page === page)) {
+    const el = document.createElement('div'); el.className = `note ${n.min ? 'min' : ''}`; el.dataset.id = n.id; paintNote(el, n);
+    el.style.left = (n.x * 100) + '%'; el.style.top = (n.y * 100) + '%'; el.style.transform = `scale(${k})`;
+    el.innerHTML = `<div class="bar"><span>p. ${n.page}</span><input type="color" title="Note colour"><button data-a="min" title="Collapse">–</button><button data-a="del" title="Delete note">✕</button></div><textarea placeholder="Write a note…"></textarea>`;
+    const ta = el.querySelector('textarea'), col = el.querySelector('input[type=color]'); ta.value = n.text; col.value = noteHex(n.color);
+    ta.oninput = () => { n.text = ta.value; saveNoteSoon(n); };
+    col.oninput = () => { n.color = col.value; paintNote(el, n); saveNoteSoon(n); };
+    el.querySelector('[data-a=min]').onclick = () => { n.min = true; db.put('notes', n); el.classList.add('min'); };
+    el.querySelector('[data-a=del]').onclick = async () => { if (n.text && !confirm('Delete this note?')) return; cur.notes = cur.notes.filter(x => x !== n); await db.del('notes', n.id); el.remove(); renderNoteList(); };
+    el.addEventListener('click', () => { if (el.classList.contains('min')) { n.min = false; db.put('notes', n); el.classList.remove('min'); ta.focus(); } });
+    el.querySelector('.bar').addEventListener('pointerdown', e => {
+      if (e.target.closest('button,input')) return;
+      e.preventDefault(); const r = layer.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y;
+      const move = ev => { n.x = clamp(ox + (ev.clientX - sx) / r.width); n.y = clamp(oy + (ev.clientY - sy) / r.height); el.style.left = n.x * 100 + '%'; el.style.top = n.y * 100 + '%'; };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); db.put('notes', n); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    });
+    layer.appendChild(el);
+  }
+}
+function renderNoteList() {
+  const list = [...cur.notes].sort((a, b) => a.page - b.page || a.y - b.y);
+  const inkPages = new Set(cur.ink.map(s => s.page)).size;
+  $('noteCount').textContent = [list.length && list.length + (list.length === 1 ? ' note' : ' notes'), inkPages && inkPages + (inkPages === 1 ? ' page drawn on' : ' pages drawn on')].filter(Boolean).join(' · ');
+  $('noteHint').classList.toggle('hidden', list.length > 0);
+  $('noteList').innerHTML = list.map(n => `<div class="nitem" data-id="${n.id}" style="border-left-color:${noteHex(n.color)}"><div class="pg">Page ${n.page}</div><div class="tx">${esc(n.text) || '<span class="muted">(empty)</span>'}</div></div>`).join('');
+  $('noteList').querySelectorAll('.nitem').forEach(el => el.onclick = async () => {
+    const n = cur.notes.find(x => x.id === el.dataset.id);
+    if (!spreadOf(cur.page).includes(n.page)) { cur.page = spreadOf(n.page)[0]; await renderPage(); }
+    const ne = cur.boxes[n.page]?.layer.querySelector(`[data-id="${n.id}"]`); if (!ne) return;
+    ne.scrollIntoView({ block: 'center', behavior: 'smooth' }); ne.classList.add('flash'); setTimeout(() => ne.classList.remove('flash'), 900);
+  });
+}
+
+// Export: write notes and drawings into a copy of the PDF
+$('exportPdf').onclick = async () => {
+  if (!cur) return;
+  const notes = cur.notes.filter(n => n.text.trim()), strokes = cur.ink;
+  if (!notes.length && !strokes.length) { toast('Add a note or a drawing first.'); return; }
+  try {
+    toast('Preparing PDF…');
+    const { PDFDocument, StandardFonts, rgb, PDFName, PDFString, LineCapStyle } = await loadPdfLib();
+    const pdf = await PDFDocument.load(cur.bytes.slice(0), { ignoreEncryption: true });
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const hexRgb = h => { const v = parseInt(noteHex(h).slice(1), 16); return rgb((v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255); };
+    const safe = t => [...t].map(ch => { try { font.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+    const pages = pdf.getPages();
+    // Map a displayed (rotated) page position (0..1) to PDF user space.
+    const toUser = (pg, x, y) => {
+      const box = pg.getCropBox(), rot = (pg.getRotation().angle % 360 + 360) % 360;
+      const W = rot % 180 ? box.height : box.width, H = rot % 180 ? box.width : box.height, dx = x * W, dy = y * H;
+      if (rot === 90) return [box.x + dy, box.y + dx];
+      if (rot === 180) return [box.x + box.width - dx, box.y + dy];
+      if (rot === 270) return [box.x + box.width - dy, box.y + box.height - dx];
+      return [box.x + dx, box.y + box.height - dy];
+    };
+    for (const st of strokes) {
+      const pg = pages[st.page - 1]; if (!pg) continue;
+      const pts = st.pts.map(p => toUser(pg, p[0], p[1]));
+      if (pts.length === 1) pts.push([pts[0][0] + .01, pts[0][1]]);
+      const avgP = st.pts.reduce((s, p) => s + p[2], 0) / st.pts.length;
+      const path = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(2) + ' ' + (-y).toFixed(2)).join(' ');
+      pg.drawSvgPath(path, { x: 0, y: 0, borderColor: hexRgb(st.color), borderWidth: st.tool === 'hl' ? st.w : st.w * (.3 + avgP * 1.4), borderOpacity: st.tool === 'hl' ? .35 : 1, borderLineCap: LineCapStyle.Round });
+    }
+    for (const n of notes) {
+      const pg = pages[n.page - 1]; if (!pg) continue;
+      const box = pg.getCropBox(), rot = (pg.getRotation().angle % 360 + 360) % 360, [px, py] = toUser(pg, n.x, n.y);
+      const size = 9, maxW = 170, lines = [];
+      for (const para of safe(n.text).split('\n')) {
+        let line = '';
+        for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (font.widthOfTextAtSize(t, size) > maxW && line) { lines.push(line); line = w; } else line = t; }
+        lines.push(line);
+      }
+      if (!rot) { // visible note box (upright pages only; rotated pages get the comment only)
+        const h = lines.length * (size + 2) + 10, bx = Math.min(px, box.x + box.width - maxW - 12), by = Math.max(box.y, py - h);
+        const txt = inkText(noteHex(n.color)) === '#222' ? rgb(.1, .1, .1) : rgb(.96, .96, .96);
+        pg.drawRectangle({ x: bx, y: by, width: maxW + 12, height: h, color: hexRgb(n.color), opacity: .92, borderColor: rgb(.45, .45, .45), borderWidth: .5 });
+        lines.forEach((l, i) => pg.drawText(l, { x: bx + 6, y: by + h - 6 - size - i * (size + 2), size, font, color: txt }));
+      }
+      // Real PDF "sticky note" comment so it shows in other PDF readers' comment lists
+      const c = hexRgb(n.color);
+      const annot = pdf.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [px - 22, py - 20, px - 2, py], Contents: PDFString.of(safe(n.text)), Name: 'Comment', C: [c.red, c.green, c.blue], T: PDFString.of('Face Reader') });
+      const ref = pdf.context.register(annot), annots = pg.node.lookup(PDFName.of('Annots'));
+      if (annots) annots.push(ref); else pg.node.set(PDFName.of('Annots'), pdf.context.obj([ref]));
+    }
+    const out = await pdf.save(), name = cur.doc.name + ' (annotated).pdf';
+    const file = new File([out], name, { type: 'application/pdf' });
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { console.error(e); toast('Export failed: ' + (e.message || e)); }
+};
+setTool('none');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Face tracking (MediaPipe Face Landmarker, same model as the Air Tracker)
+// ─────────────────────────────────────────────────────────────────────────────
+// Each parameter becomes a 0..1 "strength" relative to the calibrated neutral face.
+const DEG = Math.PI / 180;
+const PARAMS = [
+  { id: 'nodDown', name: 'Nod down', kind: 'angle', axis: 1, sign: 1, range: 20 },
+  { id: 'nodUp', name: 'Nod up', kind: 'angle', axis: 1, sign: -1, range: 20 },
+  { id: 'turnLeft', name: 'Turn head left', kind: 'angle', axis: 0, sign: 1, range: 30 },
+  { id: 'turnRight', name: 'Turn head right', kind: 'angle', axis: 0, sign: -1, range: 30 },
+  { id: 'tiltLeft', name: 'Tilt head left', kind: 'angle', axis: 2, sign: -1, range: 25 },
+  { id: 'tiltRight', name: 'Tilt head right', kind: 'angle', axis: 2, sign: 1, range: 25 },
+  { id: 'mouth', name: 'Mouth open', kind: 'bs', keys: ['jawOpen'] },
+  { id: 'smile', name: 'Smile', kind: 'bs', keys: ['mouthSmileLeft', 'mouthSmileRight'] },
+  { id: 'brows', name: 'Raise eyebrows', kind: 'bs', keys: ['browInnerUp'] },
+  { id: 'pucker', name: 'Kiss / pucker', kind: 'bs', keys: ['mouthPucker'] },
+  { id: 'blink', name: 'Close both eyes', kind: 'bs', keys: ['eyeBlinkLeft', 'eyeBlinkRight'], mode: 'min' },
+  { id: 'winkL', name: 'Wink left eye', kind: 'wink', a: 'eyeBlinkRight', b: 'eyeBlinkLeft' },
+  { id: 'winkR', name: 'Wink right eye', kind: 'wink', a: 'eyeBlinkLeft', b: 'eyeBlinkRight' },
+  { id: 'cheek', name: 'Puff cheeks', kind: 'bs', keys: ['cheekPuff'] },
+];
+const P = Object.fromEntries(PARAMS.map(p => [p.id, p]));
+// Raw sample: { a: [turn, nod, tilt] (radians), s: {blendshape: score} }
+function rawFrom(result) {
+  const m = result.facialTransformationMatrixes?.[0]?.data, cats = result.faceBlendshapes?.[0]?.categories;
+  if (!m || !cats) return null;
+  const sc = Math.hypot(m[0], m[1], m[2]); if (sc < 1e-5) return null;
+  const s = {}; for (const c of cats) s[c.categoryName] = c.score;
+  return { a: [Math.asin(Math.max(-1, Math.min(1, -m[2] / sc))), Math.atan2(m[6], m[10]), Math.atan2(m[1], m[0])], s };
+}
+const wrap = v => Math.atan2(Math.sin(v), Math.cos(v));
+function bsScore(raw, p) { const v = p.keys.map(k => raw.s[k] ?? 0); return p.mode === 'min' ? Math.min(...v) : v.reduce((x, y) => x + y, 0) / v.length; }
+function strength(raw, p, neutral) {
+  if (p.kind === 'angle') { const d = wrap(raw.a[p.axis] - (neutral?.a[p.axis] ?? 0)) * p.sign; return clamp(d / (p.range * DEG)); }
+  if (p.kind === 'wink') { // one eye closed, the other open
+    const a = raw.s[p.a] ?? 0, b = raw.s[p.b] ?? 0, na = neutral?.s[p.a] ?? 0, nb = neutral?.s[p.b] ?? 0;
+    return clamp(((a - na) / Math.max(.15, 1 - na)) - ((b - nb) / Math.max(.15, 1 - nb)) * 1.2);
+  }
+  const v = bsScore(raw, p), n = neutral ? bsScore(neutral, p) : 0;
+  return clamp((v - n) / Math.max(.15, 1 - n));
+}
+
+let landmarker = null, stream = null, running = false, lastVideoT = -1, paused = false;
+let values = Object.fromEntries(PARAMS.map(p => [p.id, 0])), faceSeen = false, calib = null;
+const trig = { next: { armed: true, since: null }, prev: { armed: true, since: null } };
+let lastTurn = 0;
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+
+function setPill(state, text) { for (const p of [$('facePill'), $('readDot')]) { p.className = 'pill ' + state; p.querySelector('span').textContent = text; } }
+async function startCamera() {
+  $('camBtn').disabled = true; $('camMsg').innerHTML = 'Loading face model…'; setPill('wait', 'Loading…');
+  try {
+    if (!landmarker) {
+      const vision = await import(MP + 'vision_bundle.mjs');
+      const files = await vision.FilesetResolver.forVisionTasks(MP + 'wasm');
+      const opts = { baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true, minFaceDetectionConfidence: .6, minFacePresenceConfidence: .6, minTrackingConfidence: .6 };
+      try { landmarker = await vision.FaceLandmarker.createFromOptions(files, opts); }
+      catch { opts.baseOptions.delegate = 'CPU'; landmarker = await vision.FaceLandmarker.createFromOptions(files, opts); }
+      startCamera.contours = vision.FaceLandmarker.FACE_LANDMARKS_CONTOURS || [];
+    }
+    $('camMsg').innerHTML = 'Waiting for camera permission…';
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream; await video.play();
+    running = true; $('camMsg').classList.add('hidden');
+    $('camBtn').textContent = 'Stop camera'; $('camBtn').classList.remove('primary'); $('calibBtn').disabled = false; $('pauseBtn').disabled = false;
+    faceSeen = false; updatePill();
+    if (!S.neutral) toast('Tip: press Calibrate with a relaxed face for best results.');
+    requestAnimationFrame(loop);
+  } catch (e) {
+    console.error(e); stopCamera();
+    const msg = e?.name === 'NotAllowedError' ? 'Camera access was blocked. Allow it in the browser’s address bar and try again.' : e?.name === 'NotFoundError' ? 'No camera found.' : 'Could not start: ' + (e?.message || e);
+    $('camMsg').textContent = msg; setPill('err', 'Face control error');
+  } finally { $('camBtn').disabled = false; }
+}
+function stopCamera() {
+  running = false; stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; calib = null; $('calibMsg').classList.add('hidden');
+  octx.clearRect(0, 0, overlay.width, overlay.height); $('camMsg').classList.remove('hidden'); $('camMsg').innerHTML = 'Camera is off.<br>Start it to turn pages with your face.';
+  $('camBtn').textContent = 'Start camera'; $('camBtn').classList.add('primary'); $('calibBtn').disabled = true; $('pauseBtn').disabled = true;
+  faceSeen = false; setPill('', 'Face control off'); for (const k in values) values[k] = 0; paintMeters();
+}
+$('camBtn').onclick = () => running ? stopCamera() : startCamera();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !running) return;
+  const track = stream?.getVideoTracks()[0];
+  if (!track || track.readyState === 'ended') { stopCamera(); startCamera(); } else video.play().catch(() => {});
+});
+function togglePause() { if (!running) return; paused = !paused; $('pauseBtn').classList.toggle('on', paused); $('pauseBtn').textContent = paused ? 'Paused' : 'Pause'; updatePill(); }
+$('pauseBtn').onclick = togglePause;
+function updatePill() { if (!running) return; if (paused) setPill('wait', 'Face control paused'); else if (!faceSeen) setPill('wait', 'Looking for your face…'); else setPill('live', 'Face control on'); }
+
+function loop() {
+  if (!running) return;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoT) {
+    lastVideoT = video.currentTime;
+    const t = performance.now(), result = landmarker.detectForVideo(video, t), raw = rawFrom(result);
+    const seen = !!raw; if (seen !== faceSeen) { faceSeen = seen; updatePill(); }
+    if (raw) {
+      if (calib) calibrate(raw, t);
+      const a = S.smooth;
+      for (const p of PARAMS) values[p.id] = values[p.id] * a + strength(raw, p, S.neutral) * (1 - a);
+      if (!calib) checkTriggers(t);
+    } else { for (const k in values) values[k] *= .7; for (const k in trig) trig[k].since = null; }
+    drawOverlay(result);
+    paintMeters();
+  }
+  requestAnimationFrame(loop);
+}
+function checkTriggers(t) {
+  for (const act of ['next', 'prev']) {
+    const b = S.bind[act], st = trig[act]; if (!b.param || b.param === 'none') continue;
+    const v = values[b.param];
+    if (!st.armed) { if (v < b.thr * S.rearm) st.armed = true; st.since = null; continue; }
+    if (v >= b.thr) {
+      st.since ??= t;
+      if (t - st.since >= S.holdMs && t - lastTurn >= S.coolMs) {
+        st.armed = false; st.since = null; lastTurn = t;
+        if (!paused && cur) { if (act === 'next') nextPage(); else prevPage(); flash(act === 'next' ? '›' : '‹'); }
+        if (!cur && !paused) toast('Open a PDF to turn pages');
+      }
+    } else st.since = null;
+  }
+}
+function drawOverlay(result) {
+  const w = overlay.clientWidth, h = overlay.clientHeight; if (overlay.width !== w) { overlay.width = w; overlay.height = h; }
+  if (!w || !h) return;
+  const pr = $('facePanel').getBoundingClientRect(); if (pr.right <= 1 || pr.left >= innerWidth - 1) return; // drawer closed
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh), ox = (w - vw * s) / 2, oy = (h - vh * s) / 2;
+  octx.drawImage(video, ox, oy, vw * s, vh * s);
+  const pts = result.faceLandmarks?.[0]; if (!pts) return;
+  octx.strokeStyle = '#33d9f2aa'; octx.lineWidth = 1.2; octx.beginPath();
+  for (const e of startCamera.contours) { const a = pts[e.start], b = pts[e.end]; octx.moveTo(ox + a.x * vw * s, oy + a.y * vh * s); octx.lineTo(ox + b.x * vw * s, oy + b.y * vh * s); }
+  octx.stroke();
+}
+
+// Calibration: hold a relaxed face for ~2 s; its average becomes "zero"
+$('calibBtn').onclick = () => { calib = { start: performance.now(), samples: [] }; $('calibMsg').classList.remove('hidden'); };
+function calibrate(raw, t) {
+  const el = $('calibMsg'), dt = t - calib.start;
+  if (dt < 1500) { el.textContent = `Relax your face and look at the page… ${((3500 - dt) / 1000).toFixed(1)}s`; return; }
+  calib.samples.push(raw); el.textContent = `Hold still… ${((3500 - dt) / 1000).toFixed(1)}s`;
+  if (dt < 3500) return;
+  const n = calib.samples.length, a = [0, 1, 2].map(i => Math.atan2(calib.samples.reduce((x, r) => x + Math.sin(r.a[i]), 0) / n, calib.samples.reduce((x, r) => x + Math.cos(r.a[i]), 0) / n));
+  const s = {}; for (const k of Object.keys(raw.s)) s[k] = calib.samples.reduce((x, r) => x + (r.s[k] ?? 0), 0) / n;
+  S.neutral = { a, s }; saveSettings(); calib = null; el.classList.add('hidden');
+  for (const k in trig) trig[k] = { armed: false, since: null }; // must relax first
+  toast('Calibrated');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Face control UI: trigger bindings, thresholds, meters
+// ─────────────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.bind').forEach(el => {
+  const act = el.dataset.act, b = S.bind[act], sel = el.querySelector('select'), rng = el.querySelector('input[type=range]');
+  sel.innerHTML = '<option value="none">— Off —</option>' + PARAMS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  sel.value = P[b.param] ? b.param : 'none';
+  sel.onchange = () => { b.param = sel.value; trig[act] = { armed: false, since: null }; saveSettings(); paintMeters(); };
+  rng.value = b.thr; rng.oninput = () => { b.thr = +rng.value; saveSettings(); paintMeters(); };
+});
+const adv = [['holdMs', v => v + ' ms'], ['coolMs', v => (v / 1000).toFixed(1) + ' s'], ['rearm', v => Math.round(v * 100) + '%'], ['smooth', v => Math.round(v * 100) + '%']];
+for (const [k, fmt] of adv) { const r = $(k), l = $(k.replace(/Ms$/, '') + 'Lbl'); r.value = S[k]; l.textContent = fmt(S[k]); r.oninput = () => { S[k] = +r.value; l.textContent = fmt(S[k]); saveSettings(); }; }
+$('sigs').innerHTML = PARAMS.map(p => `<div class="sig" data-p="${p.id}"><span>${p.name}</span><div class="b"><i></i></div><span class="v small muted">0</span></div>`).join('') +
+  '<p class="hint" style="margin:8px 0 0">Use these to find a movement that reacts clearly for you, then pick it above.</p>';
+const sigEls = Object.fromEntries([...document.querySelectorAll('.sig')].map(el => [el.dataset.p, { el, bar: el.querySelector('i'), v: el.querySelector('.v') }]));
+function paintMeters() {
+  const used = new Set(Object.values(S.bind).map(b => b.param));
+  for (const p of PARAMS) { const s = sigEls[p.id], v = values[p.id]; s.bar.style.width = v * 100 + '%'; s.v.textContent = v.toFixed(2); s.el.classList.toggle('used', used.has(p.id)); }
+  document.querySelectorAll('.bind').forEach(el => {
+    const b = S.bind[el.dataset.act], on = b.param && b.param !== 'none', v = on ? values[b.param] : 0;
+    el.querySelector('.meter i').style.width = v * 100 + '%';
+    el.querySelector('.meter').classList.toggle('hot', on && v >= b.thr);
+    el.querySelector('.meter').style.opacity = on ? 1 : .35;
+    el.querySelector('.thr').style.left = `calc(${b.thr * 100}% - 1px)`;
+    el.querySelector('.cur').textContent = running && on ? v.toFixed(2) : '–';
+    el.querySelector('.tv').textContent = b.thr.toFixed(2);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+await refreshLibrary();
+paintMeters();
+</script>
+</body>
+</html>
