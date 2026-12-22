@@ -22,3 +22,7 @@ This folder is the whole app. Upload everything in it (index.html, manifest.webm
 - Apple Pencil: pick Pen or Highlighter and draw. The line follows pencil pressure. Once you've used the pencil, finger touches don't draw, so your palm can rest on the screen.
 - Touch: swipe left or right to turn pages, pinch to zoom, and tap ☰ for notes and ☺ for face control.
 - **Updating:** upload the new files over the old ones. Then also change `VERSION` at the top of `sw.js` (e.g. `face-reader-v2`) so installed copies fetch the new version.
+
+## Languages
+- `index.html` is German, `en.html` is English. The DE/EN button in the top bar (or in the ⋯ menu) switches between them, and each device remembers the choice.
+- Upload both files. `en.html` is generated from `index.html` with `tools/make_en.py`, so it doesn't need to be edited by hand.

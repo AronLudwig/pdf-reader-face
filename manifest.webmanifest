@@ -1,7 +1,8 @@
 {
   "name": "Face Reader",
   "short_name": "Face Reader",
-  "description": "PDF reader with face-controlled page turning, notes, drawing and collections.",
+  "description": "PDF-Reader mit Umblättern per Gesicht, Notizen, Zeichnen und Setlisten.",
+  "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

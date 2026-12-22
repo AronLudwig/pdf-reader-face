@@ -1,7 +1,7 @@
 // Face Reader service worker: works offline after the first visit.
 // Bump VERSION when you upload a new index.html so phones pick it up.
-const VERSION = 'face-reader-v5';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const VERSION = 'face-reader-v7';
+const SHELL = ['./', './index.html', './en.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const LIBS = ['cdn.jsdelivr.net', 'storage.googleapis.com']; // pdf.js, pdf-lib, MediaPipe + face model (versioned URLs)
 
 self.addEventListener('install', e => {
